@@ -715,6 +715,19 @@
     }
   }
 
+  async function syncFromCloudAndRender() {
+    const ctx = Sec.getCurrentContext();
+    if (ctx && window.ZeraCloud && window.ZeraCloud.isEnabled()) {
+      try {
+        const cloudData = await window.ZeraCloud.fetchSalonState(ctx.tenant.id);
+        if (cloudData && Array.isArray(cloudData.staff)) {
+          localStorage.setItem(`zerasalon_tenant_${ctx.tenant.id}`, JSON.stringify(cloudData));
+        }
+      } catch (_) {}
+    }
+    renderStaffPortal();
+  }
+
   async function init() {
     await Sec.ensureDefaultTenant();
     const ctx = Sec.getCurrentContext();
@@ -722,7 +735,7 @@
       renderStaffLogin();
       return;
     }
-    renderStaffPortal();
+    await syncFromCloudAndRender();
   }
 
   // Đồng bộ tự động theo thời gian thực ngay khi Chủ Salon / Thu ngân cập nhật bill, chấm công hay trả lương

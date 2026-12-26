@@ -57,6 +57,28 @@
     assistant: 'Thợ phụ',
   };
 
+  function syncTenantToCloud(tenant) {
+    if (window.ZeraCloud && window.ZeraCloud.isEnabled() && tenant) {
+      window.ZeraCloud.upsertTenant(tenant).catch(() => {});
+    }
+  }
+
+  function todayISODate() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function addDaysISO(days) {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function isTenantExpired(tenant) {
+    if (!tenant || !tenant.expiresAt) return false;
+    return tenant.expiresAt < todayISODate();
+  }
+
   function isStaffPortalRole(role) {
     return role === 'senior_stylist' || role === 'assistant';
   }
@@ -79,7 +101,9 @@
         salonName: 'ZeraSalon Flagship',
         ownerName: 'Chủ Salon Mẫu',
         phone: '0901 888 999',
-        plan: 'Pro Thương Mại',
+        plan: 'Gói Vĩnh viễn (Demo)',
+        status: 'active',
+        expiresAt: '',
         autoLockMinutes: 15,
         createdAt: new Date().toISOString(),
         users: [
@@ -235,6 +259,7 @@
     });
     if (tenant.auditLogs.length > 120) tenant.auditLogs = tenant.auditLogs.slice(0, 120);
     saveRegistry(reg);
+    syncTenantToCloud(tenant);
   }
 
   function hasPermission(perm) {
@@ -262,9 +287,30 @@
     const reg = await ensureDefaultTenant();
     const code = String(salonCode || '').trim().toLowerCase();
     const uname = String(username || '').trim().toLowerCase();
-    const tenant = reg.tenants.find((t) => t.salonCode.toLowerCase() === code);
+    let tenant = reg.tenants.find((t) => t.salonCode.toLowerCase() === code);
+
+    // Nếu đã kết nối Supabase Cloud -> luôn ưu tiên đồng bộ bản mới nhất từ Cloud (để áp dụng khóa/gia hạn tức thì)
+    if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
+      try {
+        const cloudTenant = await window.ZeraCloud.fetchTenantByCode(code);
+        if (cloudTenant) {
+          const idx = reg.tenants.findIndex((t) => t.id === cloudTenant.id);
+          if (idx >= 0) reg.tenants[idx] = cloudTenant;
+          else reg.tenants.push(cloudTenant);
+          saveRegistry(reg);
+          tenant = cloudTenant;
+        }
+      } catch (_) {}
+    }
+
     if (!tenant) {
       return { ok: false, error: `Không tìm thấy mã salon "${salonCode}". Kiểm tra lại mã salon hoặc đăng ký mới.` };
+    }
+    if (tenant.status === 'locked') {
+      return { ok: false, error: `Salon "${tenant.salonName}" hiện đang tạm khóa. Vui lòng liên hệ quản trị ZeraSalon để được hỗ trợ.` };
+    }
+    if (isTenantExpired(tenant)) {
+      return { ok: false, error: `Gói sử dụng của "${tenant.salonName}" đã hết hạn (${tenant.expiresAt}). Vui lòng liên hệ gia hạn để tiếp tục.` };
     }
     const user = (tenant.users || []).find((u) => u.username.toLowerCase() === uname);
     if (!user || user.active === false) {
@@ -289,6 +335,14 @@
     if (reg.tenants.some((t) => t.salonCode.toLowerCase() === code)) {
       return { ok: false, error: `Mã salon "${code}" đã được chủ salon khác sử dụng.` };
     }
+    if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
+      try {
+        const existsCloud = await window.ZeraCloud.fetchTenantByCode(code);
+        if (existsCloud) {
+          return { ok: false, error: `Mã salon "${code}" đã tồn tại trên hệ thống Cloud.` };
+        }
+      } catch (_) {}
+    }
     if (!salonName.trim() || !ownerName.trim() || !uname || password.length < 4) {
       return { ok: false, error: 'Vui lòng điền đầy đủ thông tin và mật khẩu tối thiểu 4 ký tự.' };
     }
@@ -302,7 +356,9 @@
       salonName: salonName.trim(),
       ownerName: ownerName.trim(),
       phone: phone.trim(),
-      plan: 'Pro Thương Mại',
+      plan: 'Dùng thử 14 ngày',
+      status: 'active',
+      expiresAt: addDaysISO(14),
       autoLockMinutes: 15,
       createdAt: new Date().toISOString(),
       users: [
@@ -311,6 +367,7 @@
           username: uname,
           displayName: ownerName.trim(),
           role: 'owner',
+          linkedStaffId: '',
           salt,
           passwordHash,
           active: true,
@@ -331,6 +388,14 @@
     // Khởi tạo không gian dữ liệu TRẮNG SẠCH hoàn toàn cho chủ salon mới (không có dữ liệu mẫu)
     const emptyData = window.buildEmptySalonData(salonName.trim(), phone.trim());
     localStorage.setItem(`zerasalon_tenant_${tenantId}`, JSON.stringify(emptyData));
+
+    // Đẩy ngay lên Supabase Cloud để Super Admin nhìn thấy lập tức
+    if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
+      try {
+        await window.ZeraCloud.upsertTenant(newTenant);
+        await window.ZeraCloud.saveSalonStateNow(tenantId, emptyData);
+      } catch (_) {}
+    }
 
     setSession({ tenantId, userId: 'u_owner', locked: false, loginAt: Date.now() }, true);
     return { ok: true, tenant: newTenant, user: newTenant.users[0] };
@@ -422,6 +487,7 @@
     if (salonName && salonName.trim()) tenant.salonName = salonName.trim();
     if (typeof phone === 'string') tenant.phone = phone.trim();
     saveRegistry(reg);
+    syncTenantToCloud(tenant);
   }
 
   function lockScreen() {
@@ -453,6 +519,9 @@
   window.ZeraSecurity = {
     ROLE_LABELS,
     isStaffPortalRole,
+    isTenantExpired,
+    hashPassword,
+    randomSalt,
     ensureDefaultTenant,
     getSession,
     getCurrentContext,
@@ -470,5 +539,6 @@
     unlockScreen,
     logout,
     loadRegistry,
+    saveRegistry,
   };
 })();

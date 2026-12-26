@@ -1,0 +1,774 @@
+// ZeraSalon — Cổng Quản Trị Tổng (Super Admin) quản lý tập trung mọi Chủ Salon & kết nối Supabase Cloud
+(function () {
+  'use strict';
+
+  const Sec = window.ZeraSecurity;
+  const Cloud = window.ZeraCloud;
+  const SA_PASS_KEY = 'zerasalon_superadmin_pass_v1';
+  const SA_SESSION_KEY = 'zerasalon_superadmin_sess_v1';
+
+  const esc = (str) =>
+    String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const todayISO = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const addDaysISO = (days) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const formatDateVN = (iso) => {
+    if (!iso) return 'Vĩnh viễn';
+    const [y, m, d] = String(iso).slice(0, 10).split('-');
+    return `${d}/${m}/${y}`;
+  };
+
+  function showToast(msg, type = 'success') {
+    const container = document.getElementById('toast-container');
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(8px)';
+      el.style.transition = 'all 0.2s ease';
+      setTimeout(() => el.remove(), 220);
+    }, 2800);
+  }
+
+  // Modal helpers (không tự đóng khi click ra ngoài)
+  const modalRoot = document.getElementById('modal-root');
+  const modalCard = document.getElementById('modal-card');
+  const modalTitle = document.getElementById('modal-title');
+  const modalBody = document.getElementById('modal-body');
+  const modalFooter = document.getElementById('modal-footer');
+
+  function openModal({ title, bodyHTML, footerHTML, wide = false, onOpen }) {
+    modalCard.classList.toggle('wide', wide);
+    modalTitle.textContent = title;
+    modalBody.innerHTML = bodyHTML;
+    modalFooter.innerHTML = footerHTML || '';
+    modalRoot.classList.remove('hidden');
+    if (typeof onOpen === 'function') onOpen(modalBody, modalFooter);
+  }
+
+  function closeModal() {
+    modalRoot.classList.add('hidden');
+    modalBody.innerHTML = '';
+    modalFooter.innerHTML = '';
+  }
+
+  document.getElementById('modal-close').addEventListener('click', closeModal);
+
+  async function ensureSuperAdminPass() {
+    if (!localStorage.getItem(SA_PASS_KEY)) {
+      const salt = Sec.randomSalt();
+      const hash = await Sec.hashPassword('zeraadmin2026', salt);
+      localStorage.setItem(SA_PASS_KEY, JSON.stringify({ salt, hash }));
+    }
+  }
+
+  async function verifySuperAdminPass(pass) {
+    await ensureSuperAdminPass();
+    const rec = JSON.parse(localStorage.getItem(SA_PASS_KEY));
+    const h = await Sec.hashPassword(pass, rec.salt);
+    return h === rec.hash;
+  }
+
+  const ui = {
+    tab: 'tenants', // 'tenants' | 'cloud' | 'security'
+    search: '',
+    statusFilter: 'all',
+    tenants: [],
+    loading: false,
+    cloudConnected: false,
+  };
+
+  async function loadTenants() {
+    ui.loading = true;
+    await Sec.ensureDefaultTenant();
+    const localReg = Sec.loadRegistry();
+
+    if (Cloud && Cloud.isEnabled()) {
+      try {
+        const cloudList = await Cloud.fetchAllTenants();
+        ui.cloudConnected = true;
+        ui.tenants = cloudList;
+        // Đồng bộ về cache local để dự phòng
+        Sec.saveRegistry({ tenants: cloudList.length ? cloudList : localReg.tenants });
+        ui.loading = false;
+        return;
+      } catch (err) {
+        ui.cloudConnected = false;
+        showToast(`Không tải được từ Supabase: ${err.message}`, 'error');
+      }
+    } else {
+      ui.cloudConnected = false;
+    }
+
+    ui.tenants = localReg.tenants || [];
+    ui.loading = false;
+  }
+
+  async function saveTenantChange(tenant) {
+    const reg = Sec.loadRegistry();
+    const idx = reg.tenants.findIndex((t) => t.id === tenant.id);
+    if (idx >= 0) reg.tenants[idx] = tenant;
+    else reg.tenants.push(tenant);
+    Sec.saveRegistry(reg);
+
+    if (Cloud && Cloud.isEnabled()) {
+      await Cloud.upsertTenant(tenant);
+    }
+  }
+
+  async function deleteTenantEverywhere(tenantId) {
+    const reg = Sec.loadRegistry();
+    reg.tenants = reg.tenants.filter((t) => t.id !== tenantId);
+    Sec.saveRegistry(reg);
+    localStorage.removeItem(`zerasalon_tenant_${tenantId}`);
+
+    if (Cloud && Cloud.isEnabled()) {
+      await Cloud.deleteTenant(tenantId);
+    }
+  }
+
+  function renderLogin() {
+    const gate = document.getElementById('sa-auth-gate');
+    const root = document.getElementById('sa-root');
+    root.innerHTML = '';
+    gate.classList.remove('hidden');
+
+    gate.innerHTML = `
+      <div class="auth-card">
+        <div class="auth-brand">
+          <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <div>
+            <div class="auth-title">ZeraSalon Super Admin</div>
+            <div class="auth-sub">Cổng quản trị tổng toàn bộ Chủ Salon &amp; Supabase Cloud</div>
+          </div>
+        </div>
+        <form id="sa-login-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
+          <div class="form-group">
+            <label class="form-label">Mật khẩu quản trị tổng *</label>
+            <input type="password" class="input" id="f-sa-pass" value="zeraadmin2026" placeholder="Nhập mật khẩu Super Admin" required />
+          </div>
+          <div id="sa-err" class="alert-inline error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-full" style="height:42px;font-size:15px">Đăng nhập Quản trị Tổng</button>
+          <div class="text-small text-muted" style="background:var(--bg);padding:10px 12px;border-radius:9px">
+            <div>Mật khẩu mặc định ban đầu: <code>zeraadmin2026</code> (hãy đổi ngay trong mục <strong>Bảo mật</strong> sau khi vào).</div>
+            <div style="margin-top:6px"><a href="index.html" style="color:var(--primary);font-weight:600;text-decoration:none">← Về trang ZeraSalon</a></div>
+          </div>
+        </form>
+      </div>
+    `;
+
+    gate.querySelector('#sa-login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ok = await verifySuperAdminPass(gate.querySelector('#f-sa-pass').value);
+      if (!ok) {
+        const err = gate.querySelector('#sa-err');
+        err.textContent = 'Mật khẩu Super Admin không chính xác!';
+        err.classList.remove('hidden');
+        return;
+      }
+      sessionStorage.setItem(SA_SESSION_KEY, '1');
+      await loadTenants();
+      renderDashboard();
+      showToast('Đăng nhập Super Admin thành công!');
+    });
+  }
+
+  function getTenantStatus(t) {
+    if (t.status === 'locked') return { key: 'locked', label: 'Đã khóa', cls: 'badge-cancelled' };
+    if (Sec.isTenantExpired(t)) return { key: 'expired', label: 'Hết hạn', cls: 'badge-pending' };
+    return { key: 'active', label: 'Đang hoạt động', cls: 'badge-completed' };
+  }
+
+  const SCHEMA_SQL_SNIPPET = `create table if not exists public.zera_tenants (
+  id text primary key,
+  salon_code text unique not null,
+  salon_name text not null,
+  owner_name text not null,
+  phone text default '',
+  plan text default 'Dùng thử 14 ngày',
+  status text default 'active',
+  expires_at date,
+  auto_lock_minutes integer default 15,
+  users jsonb not null default '[]'::jsonb,
+  audit_logs jsonb not null default '[]'::jsonb,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create table if not exists public.zera_salon_states (
+  tenant_id text primary key references public.zera_tenants(id) on delete cascade,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz default now()
+);
+
+alter table public.zera_tenants enable row level security;
+alter table public.zera_salon_states enable row level security;
+
+drop policy if exists "zera_tenants_all" on public.zera_tenants;
+create policy "zera_tenants_all" on public.zera_tenants for all using (true) with check (true);
+
+drop policy if exists "zera_salon_states_all" on public.zera_salon_states;
+create policy "zera_salon_states_all" on public.zera_salon_states for all using (true) with check (true);`;
+
+  function renderDashboard() {
+    const gate = document.getElementById('sa-auth-gate');
+    gate.classList.add('hidden');
+    gate.innerHTML = '';
+
+    const root = document.getElementById('sa-root');
+    const all = ui.tenants || [];
+    const activeCount = all.filter((t) => getTenantStatus(t).key === 'active').length;
+    const lockedOrExpCount = all.filter((t) => getTenantStatus(t).key !== 'active').length;
+    const totalUsers = all.reduce((s, t) => s + (t.users || []).length, 0);
+
+    const filtered = all.filter((t) => {
+      const st = getTenantStatus(t).key;
+      if (ui.statusFilter !== 'all' && st !== ui.statusFilter) return false;
+      if (ui.search) {
+        const q = ui.search.toLowerCase();
+        if (
+          !(t.salonName || '').toLowerCase().includes(q) &&
+          !(t.salonCode || '').toLowerCase().includes(q) &&
+          !(t.ownerName || '').toLowerCase().includes(q) &&
+          !(t.phone || '').includes(q)
+        ) return false;
+      }
+      return true;
+    });
+
+    let tabBody = '';
+    if (ui.tab === 'tenants') {
+      tabBody = `
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Tổng Chủ Salon đăng ký</div>
+            <div class="kpi-value">${all.length}</div>
+            <div class="kpi-foot"><strong>${totalUsers}</strong> tài khoản (Chủ + Lễ tân + Thợ)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Salon đang hoạt động</div>
+            <div class="kpi-value" style="color:var(--success)">${activeCount}</div>
+            <div class="kpi-foot">Đang trong thời hạn sử dụng</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Bị khóa / Hết hạn</div>
+            <div class="kpi-value" style="color:var(--danger)">${lockedOrExpCount}</div>
+            <div class="kpi-foot">Cần gia hạn hoặc mở khóa</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Trạng thái Cloud</div>
+            <div class="kpi-value" style="font-size:18px;color:${ui.cloudConnected ? 'var(--success)' : 'var(--warn)'}">
+              ${ui.cloudConnected ? '● Đã kết nối Supabase' : '○ Đang chạy cục bộ'}
+            </div>
+            <div class="kpi-foot">${ui.cloudConnected ? 'Đồng bộ thời gian thực đa máy' : 'Vào tab Supabase Cloud để bật đồng bộ'}</div>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input class="input" id="sa-search" placeholder="Tìm tên Salon, mã, chủ, SĐT..." value="${esc(ui.search)}" />
+            </div>
+            <select class="select" id="sa-filter">
+              <option value="all" ${ui.statusFilter === 'all' ? 'selected' : ''}>Tất cả trạng thái</option>
+              <option value="active" ${ui.statusFilter === 'active' ? 'selected' : ''}>Đang hoạt động</option>
+              <option value="expired" ${ui.statusFilter === 'expired' ? 'selected' : ''}>Đã hết hạn</option>
+              <option value="locked" ${ui.statusFilter === 'locked' ? 'selected' : ''}>Đã khóa</option>
+            </select>
+          </div>
+          <div class="toolbar-group">
+            <button class="btn btn-secondary" id="btn-sa-reload">Tải lại danh sách</button>
+            <button class="btn btn-secondary" id="btn-sa-export">Xuất Excel</button>
+            <button class="btn btn-primary" id="btn-sa-create">+ Tạo Salon mới</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Mã Salon</th>
+                  <th>Tên Salon &amp; Chủ sở hữu</th>
+                  <th>Số điện thoại</th>
+                  <th>Gói dịch vụ</th>
+                  <th>Hạn sử dụng</th>
+                  <th class="text-right">Tài khoản</th>
+                  <th>Trạng thái</th>
+                  <th class="text-right">Thao tác quản trị</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  filtered.length === 0
+                    ? `<tr><td colspan="8" class="empty-state"><strong>Không có Chủ Salon phù hợp</strong></td></tr>`
+                    : filtered
+                        .map((t) => {
+                          const st = getTenantStatus(t);
+                          return `<tr>
+                            <td><code>${esc(t.salonCode)}</code></td>
+                            <td><div class="fw-600">${esc(t.salonName)}</div><div class="text-small text-muted">Chủ: ${esc(t.ownerName)}</div></td>
+                            <td>${esc(t.phone || '—')}</td>
+                            <td><span class="badge no-dot badge-regular">${esc(t.plan || 'Dùng thử 14 ngày')}</span></td>
+                            <td class="fw-600">${formatDateVN(t.expiresAt)}</td>
+                            <td class="text-right">${(t.users || []).length}</td>
+                            <td><span class="badge ${st.cls}">${st.label}</span></td>
+                            <td>
+                              <div class="actions-cell">
+                                <button class="btn btn-secondary btn-xs" data-sa-plan="${t.id}">Gia hạn / Gói</button>
+                                <button class="btn btn-secondary btn-xs" data-sa-reset="${t.id}">Đặt lại MK</button>
+                                <button class="btn ${t.status === 'locked' ? 'btn-success' : 'btn-danger-soft'} btn-xs" data-sa-toggle="${t.id}">${t.status === 'locked' ? 'Mở khóa' : 'Khóa'}</button>
+                                ${t.id !== 'zera_demo' ? `<button class="btn btn-danger-soft btn-xs" data-sa-del="${t.id}">Xóa</button>` : ''}
+                              </div>
+                            </td>
+                          </tr>`;
+                        })
+                        .join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    } else if (ui.tab === 'cloud') {
+      const cfg = Cloud.getConfig();
+      tabBody = `
+        <div class="grid-2-1">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Kết nối Supabase Cloud (Quản lý tập trung đa thiết bị)</div>
+                <div class="card-sub">Dán Project URL và Anon Public Key từ Supabase Dashboard → Project Settings → API</div>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="form-grid" style="grid-template-columns:1fr;gap:12px">
+                <div class="form-group">
+                  <label class="form-label">Supabase Project URL *</label>
+                  <input class="input" id="f-sb-url" value="${esc(cfg.url)}" placeholder="https://xxxxxxxxxxxx.supabase.co" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Supabase Anon Public Key *</label>
+                  <input class="input" id="f-sb-key" value="${esc(cfg.anonKey)}" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button class="btn btn-primary" id="btn-sb-save">Lưu &amp; Kiểm tra kết nối</button>
+                  <button class="btn btn-secondary" id="btn-sb-push-local">Đẩy toàn bộ Salon từ máy lên Cloud</button>
+                </div>
+                <div class="alert-inline info">
+                  <strong>Mẹo thương mại hóa:</strong> Sau khi kiểm tra kết nối thành công, bạn dán 2 dòng <code>url</code> và <code>anonKey</code> này vào file <code>supabase-config.js</code> rồi đẩy lên GitHub/Vercel để <strong>mọi Chủ Salon truy cập website đều tự động kết nối về Supabase của bạn</strong>!
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Bước 1: Tạo bảng trên Supabase</div>
+                <div class="card-sub">Copy đoạn SQL này dán vào SQL Editor → bấm Run</div>
+              </div>
+              <button class="btn btn-secondary btn-xs" id="btn-copy-sql">Sao chép SQL</button>
+            </div>
+            <div class="card-body">
+              <div class="sql-box">${esc(SCHEMA_SQL_SNIPPET)}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      tabBody = `
+        <div class="card" style="max-width:560px">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Đổi mật khẩu Super Admin</div>
+              <div class="card-sub">Bảo vệ cổng quản trị tổng khỏi truy cập trái phép</div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="form-grid" style="grid-template-columns:1fr;gap:12px">
+              <div class="form-group">
+                <label class="form-label">Mật khẩu hiện tại</label>
+                <input type="password" class="input" id="f-sa-old" placeholder="••••••" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Mật khẩu mới (>= 6 ký tự)</label>
+                <input type="password" class="input" id="f-sa-new" placeholder="Nhập mật khẩu mạnh" />
+              </div>
+              <button class="btn btn-primary" id="btn-sa-chgpass">Cập nhật mật khẩu Super Admin</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    root.innerHTML = `
+      <header class="sa-topbar">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div class="brand-mark" style="width:36px;height:36px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div>
+            <div style="font-weight:700;font-size:16px">ZeraSalon Super Admin</div>
+            <div style="font-size:12px;color:#9dcbb6">Quản trị toàn bộ Chủ Salon thương mại</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <a href="index.html" class="btn btn-secondary btn-sm" style="text-decoration:none">Mở ZeraSalon</a>
+          <button class="btn btn-secondary btn-sm" id="btn-sa-logout">Đăng xuất</button>
+        </div>
+      </header>
+
+      <main class="sa-main">
+        <div class="segmented" style="margin-bottom:18px">
+          <button class="${ui.tab === 'tenants' ? 'active' : ''}" data-sa-tab="tenants">Danh sách Chủ Salon (${all.length})</button>
+          <button class="${ui.tab === 'cloud' ? 'active' : ''}" data-sa-tab="cloud">Cấu hình Supabase Cloud</button>
+          <button class="${ui.tab === 'security' ? 'active' : ''}" data-sa-tab="security">Bảo mật Super Admin</button>
+        </div>
+        ${tabBody}
+      </main>
+    `;
+
+    root.querySelector('#btn-sa-logout').addEventListener('click', () => {
+      sessionStorage.removeItem(SA_SESSION_KEY);
+      renderLogin();
+    });
+
+    root.querySelectorAll('[data-sa-tab]').forEach((b) =>
+      b.addEventListener('click', () => {
+        ui.tab = b.dataset.saTab;
+        renderDashboard();
+      })
+    );
+
+    // Events tab Danh sách Chủ Salon
+    const sEl = root.querySelector('#sa-search');
+    if (sEl) {
+      sEl.addEventListener('input', (e) => {
+        ui.search = e.target.value;
+        renderDashboard();
+        const nf = root.querySelector('#sa-search');
+        if (nf) { nf.focus(); nf.setSelectionRange(nf.value.length, nf.value.length); }
+      });
+    }
+    const fEl = root.querySelector('#sa-filter');
+    if (fEl) fEl.addEventListener('change', (e) => { ui.statusFilter = e.target.value; renderDashboard(); });
+
+    const reloadBtn = root.querySelector('#btn-sa-reload');
+    if (reloadBtn) reloadBtn.addEventListener('click', async () => { await loadTenants(); renderDashboard(); showToast('Đã làm mới danh sách Chủ Salon'); });
+
+    const expBtn = root.querySelector('#btn-sa-export');
+    if (expBtn) expBtn.addEventListener('click', () => exportTenantsExcel(filtered));
+
+    const createBtn = root.querySelector('#btn-sa-create');
+    if (createBtn) createBtn.addEventListener('click', openCreateTenantModal);
+
+    root.querySelectorAll('[data-sa-plan]').forEach((b) =>
+      b.addEventListener('click', () => openPlanModal(b.dataset.saPlan))
+    );
+    root.querySelectorAll('[data-sa-reset]').forEach((b) =>
+      b.addEventListener('click', () => openResetOwnerPassModal(b.dataset.saReset))
+    );
+    root.querySelectorAll('[data-sa-toggle]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const t = ui.tenants.find((x) => x.id === b.dataset.saToggle);
+        if (!t) return;
+        const locking = t.status !== 'locked';
+        if (!confirm(`${locking ? 'Khóa' : 'Mở khóa'} salon "${t.salonName}" (${t.salonCode})?`)) return;
+        t.status = locking ? 'locked' : 'active';
+        try {
+          await saveTenantChange(t);
+          showToast(locking ? `Đã khóa salon "${t.salonName}"` : `Đã mở khóa salon "${t.salonName}"`);
+          renderDashboard();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      })
+    );
+    root.querySelectorAll('[data-sa-del]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const t = ui.tenants.find((x) => x.id === b.dataset.saDel);
+        if (!t) return;
+        if (!confirm(`XÓA VĨNH VIỄN salon "${t.salonName}" (${t.salonCode}) và toàn bộ dữ liệu của salon này?`)) return;
+        try {
+          await deleteTenantEverywhere(t.id);
+          ui.tenants = ui.tenants.filter((x) => x.id !== t.id);
+          showToast(`Đã xóa salon "${t.salonName}"`);
+          renderDashboard();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      })
+    );
+
+    // Events tab Cloud
+    const copySqlBtn = root.querySelector('#btn-copy-sql');
+    if (copySqlBtn) {
+      copySqlBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(SCHEMA_SQL_SNIPPET);
+          showToast('Đã sao chép mã SQL! Dán vào Supabase SQL Editor và bấm Run.');
+        } catch (_) {
+          showToast('Hãy bôi đen và copy đoạn SQL trong khung', 'error');
+        }
+      });
+    }
+    const saveSbBtn = root.querySelector('#btn-sb-save');
+    if (saveSbBtn) {
+      saveSbBtn.addEventListener('click', async () => {
+        const url = root.querySelector('#f-sb-url').value.trim();
+        const anonKey = root.querySelector('#f-sb-key').value.trim();
+        Cloud.saveConfig({ url, anonKey });
+        const check = await Cloud.testConnection();
+        if (!check.ok) {
+          showToast(`Kết nối thất bại: ${check.error}`, 'error');
+          return;
+        }
+        showToast('Kết nối Supabase Cloud thành công!');
+        await loadTenants();
+        renderDashboard();
+      });
+    }
+    const pushLocalBtn = root.querySelector('#btn-sb-push-local');
+    if (pushLocalBtn) {
+      pushLocalBtn.addEventListener('click', async () => {
+        if (!Cloud.isEnabled()) { showToast('Hãy lưu & kiểm tra kết nối Supabase trước!', 'error'); return; }
+        const reg = Sec.loadRegistry();
+        try {
+          for (const t of reg.tenants) {
+            await Cloud.upsertTenant(t);
+            const rawState = localStorage.getItem(`zerasalon_tenant_${t.id}`);
+            if (rawState) {
+              await Cloud.saveSalonStateNow(t.id, JSON.parse(rawState));
+            }
+          }
+          await loadTenants();
+          renderDashboard();
+          showToast(`Đã đồng bộ ${reg.tenants.length} salon lên Supabase Cloud!`);
+        } catch (err) {
+          showToast(`Lỗi đồng bộ: ${err.message}`, 'error');
+        }
+      });
+    }
+
+    // Events tab Security
+    const chgPassBtn = root.querySelector('#btn-sa-chgpass');
+    if (chgPassBtn) {
+      chgPassBtn.addEventListener('click', async () => {
+        const oldP = root.querySelector('#f-sa-old').value;
+        const newP = root.querySelector('#f-sa-new').value;
+        if (!(await verifySuperAdminPass(oldP))) { showToast('Mật khẩu hiện tại không đúng!', 'error'); return; }
+        if (newP.length < 6) { showToast('Mật khẩu mới tối thiểu 6 ký tự!', 'error'); return; }
+        const salt = Sec.randomSalt();
+        const hash = await Sec.hashPassword(newP, salt);
+        localStorage.setItem(SA_PASS_KEY, JSON.stringify({ salt, hash }));
+        showToast('Đã đổi mật khẩu Super Admin thành công!');
+        renderDashboard();
+      });
+    }
+  }
+
+  function openPlanModal(tenantId) {
+    const t = ui.tenants.find((x) => x.id === tenantId);
+    if (!t) return;
+    openModal({
+      title: `Gia hạn & Gói dịch vụ — ${t.salonName}`,
+      bodyHTML: `
+        <div class="form-grid">
+          <div class="form-group full">
+            <label class="form-label">Chọn gói dịch vụ</label>
+            <select class="select" id="f-pl-preset">
+              <option value="trial">Dùng thử 14 ngày (+14 ngày)</option>
+              <option value="month" selected>Gói Tháng (+30 ngày)</option>
+              <option value="6m">Gói 6 Tháng (+180 ngày)</option>
+              <option value="year">Gói Năm (+365 ngày)</option>
+              <option value="lifetime">Gói Vĩnh viễn (Không giới hạn)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tên gói hiển thị</label>
+            <input class="input" id="f-pl-name" value="${esc(t.plan || 'Gói Tháng')}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Ngày hết hạn (trống = vĩnh viễn)</label>
+            <input type="date" class="input" id="f-pl-exp" value="${esc(t.expiresAt || addDaysISO(30))}" />
+          </div>
+        </div>
+      `,
+      footerHTML: `<button class="btn btn-secondary" id="m-cancel">Hủy</button><button class="btn btn-primary" id="m-save">Lưu gia hạn</button>`,
+      onOpen: (body, footer) => {
+        const preset = body.querySelector('#f-pl-preset');
+        const nameInp = body.querySelector('#f-pl-name');
+        const expInp = body.querySelector('#f-pl-exp');
+        preset.addEventListener('change', () => {
+          const map = {
+            trial: ['Dùng thử 14 ngày', addDaysISO(14)],
+            month: ['Gói Tháng', addDaysISO(30)],
+            '6m': ['Gói 6 Tháng', addDaysISO(180)],
+            year: ['Gói Năm', addDaysISO(365)],
+            lifetime: ['Gói Vĩnh viễn', ''],
+          };
+          const [n, d] = map[preset.value];
+          nameInp.value = n;
+          expInp.value = d;
+        });
+        footer.querySelector('#m-cancel').addEventListener('click', closeModal);
+        footer.querySelector('#m-save').addEventListener('click', async () => {
+          t.plan = nameInp.value.trim() || 'Gói Tháng';
+          t.expiresAt = expInp.value || '';
+          t.status = 'active';
+          try {
+            await saveTenantChange(t);
+            closeModal();
+            showToast(`Đã cập nhật gói "${t.plan}" cho ${t.salonName}`);
+            renderDashboard();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      },
+    });
+  }
+
+  function openResetOwnerPassModal(tenantId) {
+    const t = ui.tenants.find((x) => x.id === tenantId);
+    if (!t) return;
+    const ownerUser = (t.users || []).find((u) => u.role === 'owner') || t.users?.[0];
+    if (!ownerUser) return;
+    openModal({
+      title: `Đặt lại mật khẩu Chủ Salon — ${t.salonName}`,
+      bodyHTML: `
+        <div class="form-grid" style="grid-template-columns:1fr">
+          <div class="text-small text-muted">Tài khoản Chủ: <strong>${esc(ownerUser.displayName)}</strong> (<code>${esc(ownerUser.username)}</code>)</div>
+          <div class="form-group">
+            <label class="form-label">Mật khẩu mới (>= 4 ký tự) *</label>
+            <input type="text" class="input" id="f-rp-pass" placeholder="Ví dụ: 123456" />
+          </div>
+        </div>
+      `,
+      footerHTML: `<button class="btn btn-secondary" id="m-cancel">Hủy</button><button class="btn btn-primary" id="m-save">Đặt lại mật khẩu</button>`,
+      onOpen: (body, footer) => {
+        footer.querySelector('#m-cancel').addEventListener('click', closeModal);
+        footer.querySelector('#m-save').addEventListener('click', async () => {
+          const newP = body.querySelector('#f-rp-pass').value.trim();
+          if (newP.length < 4) { showToast('Mật khẩu phải từ 4 ký tự trở lên', 'error'); return; }
+          ownerUser.salt = Sec.randomSalt();
+          ownerUser.passwordHash = await Sec.hashPassword(newP, ownerUser.salt);
+          try {
+            await saveTenantChange(t);
+            closeModal();
+            showToast(`Đã đặt lại mật khẩu mới cho "${t.salonName}"`);
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      },
+    });
+  }
+
+  function openCreateTenantModal() {
+    openModal({
+      title: 'Cấp mới tài khoản Chủ Salon',
+      wide: true,
+      bodyHTML: `
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Mã Salon *</label>
+            <input class="input" id="f-ct-code" placeholder="vd: salonlinh" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tên Salon *</label>
+            <input class="input" id="f-ct-name" placeholder="Salon Linh Chi" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tên Chủ Salon *</label>
+            <input class="input" id="f-ct-owner" placeholder="Nguyễn Linh Chi" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Số điện thoại</label>
+            <input class="input" id="f-ct-phone" placeholder="0901 234 567" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tên đăng nhập *</label>
+            <input class="input" id="f-ct-user" value="admin" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mật khẩu ban đầu *</label>
+            <input class="input" id="f-ct-pass" value="123456" />
+          </div>
+        </div>
+      `,
+      footerHTML: `<button class="btn btn-secondary" id="m-cancel">Hủy</button><button class="btn btn-primary" id="m-save">Tạo Salon mới</button>`,
+      onOpen: (body, footer) => {
+        footer.querySelector('#m-cancel').addEventListener('click', closeModal);
+        footer.querySelector('#m-save').addEventListener('click', async () => {
+          const res = await Sec.registerSalon({
+            salonCode: body.querySelector('#f-ct-code').value,
+            salonName: body.querySelector('#f-ct-name').value,
+            ownerName: body.querySelector('#f-ct-owner').value,
+            phone: body.querySelector('#f-ct-phone').value,
+            username: body.querySelector('#f-ct-user').value,
+            password: body.querySelector('#f-ct-pass').value,
+          });
+          if (!res.ok) { showToast(res.error, 'error'); return; }
+          closeModal();
+          await loadTenants();
+          renderDashboard();
+          showToast(`Đã cấp mới Salon "${res.tenant.salonName}" (trắng sạch)!`);
+        });
+      },
+    });
+  }
+
+  function exportTenantsExcel(list) {
+    const headers = ['Mã Salon', 'Tên Salon', 'Chủ sở hữu', 'Số điện thoại', 'Gói dịch vụ', 'Hạn sử dụng', 'Số tài khoản', 'Trạng thái', 'Ngày đăng ký'];
+    const rows = list.map((t) => [
+      t.salonCode,
+      t.salonName,
+      t.ownerName,
+      t.phone || '',
+      t.plan || '',
+      formatDateVN(t.expiresAt),
+      (t.users || []).length,
+      getTenantStatus(t).label,
+      t.createdAt ? formatDateVN(t.createdAt) : '',
+    ]);
+    if (window.XLSX && window.XLSX.utils) {
+      const wb = window.XLSX.utils.book_new();
+      const ws = window.XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      ws['!cols'] = headers.map(() => ({ wch: 20 }));
+      window.XLSX.utils.book_append_sheet(wb, ws, 'ChuSalon');
+      window.XLSX.writeFile(wb, `danh-sach-chu-salon-${todayISO()}.xlsx`);
+      showToast('Đã xuất danh sách Chủ Salon ra Excel!');
+    }
+  }
+
+  async function init() {
+    await ensureSuperAdminPass();
+    if (sessionStorage.getItem(SA_SESSION_KEY) === '1') {
+      await loadTenants();
+      renderDashboard();
+    } else {
+      renderLogin();
+    }
+  }
+
+  init();
+})();

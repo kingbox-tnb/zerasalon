@@ -443,6 +443,10 @@
 
   function saveState() {
     localStorage.setItem(getActiveStorageKey(), JSON.stringify(state));
+    const ctx = Sec ? Sec.getCurrentContext() : null;
+    if (ctx && window.ZeraCloud && window.ZeraCloud.isEnabled()) {
+      window.ZeraCloud.saveSalonStateDebounced(ctx.tenant.id, state);
+    }
     updateBadges();
     const brandNameEl = document.getElementById('sidebar-salon-name');
     if (brandNameEl) brandNameEl.textContent = state.settings.salonName || 'ZeraSalon';
@@ -5159,6 +5163,24 @@
     renderAuthGate();
     updateBadges();
     navigate('dashboard');
+
+    // Kéo bản dữ liệu mới nhất từ Supabase Cloud (nếu đã kết nối) để đồng bộ đa thiết bị
+    const ctx = Sec ? Sec.getCurrentContext() : null;
+    if (ctx && window.ZeraCloud && window.ZeraCloud.isEnabled()) {
+      window.ZeraCloud.fetchSalonState(ctx.tenant.id)
+        .then((cloudData) => {
+          if (cloudData && Array.isArray(cloudData.services)) {
+            localStorage.setItem(getActiveStorageKey(), JSON.stringify(cloudData));
+            state = loadState();
+            const d = ensurePosDrafts();
+            syncDraftToUI(d);
+            document.getElementById('sidebar-salon-name').textContent = state.settings.salonName || 'ZeraSalon';
+            updateBadges();
+            renderCurrentView();
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   // Đồng bộ tự động theo thời gian thực khi mở nhiều tab trình duyệt cùng lúc
