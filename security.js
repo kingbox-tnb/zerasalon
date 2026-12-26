@@ -1,0 +1,474 @@
+// ZeraSalon — Hệ thống Bảo mật Đa Chủ Salon (Multi-Tenant, SHA-256, Phân quyền RBAC, Khóa máy & Nhật ký)
+(function () {
+  'use strict';
+
+  const REGISTRY_KEY = 'zerasalon_tenants_registry_v1';
+  const SESSION_KEY = 'zerasalon_active_session_v1';
+  const LEGACY_KEY = 'lumisalon_vn_state_v1';
+
+  // Băm mật khẩu an toàn bằng Web Crypto SHA-256 + Salt (có fallback cho môi trường không có crypto.subtle)
+  async function hashPassword(password, salt) {
+    const text = `${salt}::${password}::zera_v1`;
+    try {
+      if (window.crypto && window.crypto.subtle) {
+        const data = new TextEncoder().encode(text);
+        const buf = await window.crypto.subtle.digest('SHA-256', data);
+        return Array.from(new Uint8Array(buf))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+    } catch (_) {}
+    // Fallback deterministic hash (FNV-1a 64-bit style)
+    let h1 = 0xdeadbeef ^ text.length;
+    let h2 = 0x41c6ce57 ^ text.length;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(16, '0');
+  }
+
+  function randomSalt() {
+    return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function loadRegistry() {
+    try {
+      const raw = localStorage.getItem(REGISTRY_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.tenants)) return parsed;
+      }
+    } catch (_) {}
+    return { tenants: [] };
+  }
+
+  function saveRegistry(reg) {
+    localStorage.setItem(REGISTRY_KEY, JSON.stringify(reg));
+  }
+
+  const ROLE_LABELS = {
+    owner: 'Chủ Salon (Admin)',
+    cashier: 'Thu ngân / Lễ tân',
+    senior_stylist: 'Thợ chính',
+    assistant: 'Thợ phụ',
+  };
+
+  function isStaffPortalRole(role) {
+    return role === 'senior_stylist' || role === 'assistant';
+  }
+
+  async function ensureDefaultTenant() {
+    const reg = loadRegistry();
+    if (reg.tenants.length === 0) {
+      const ownerSalt = randomSalt();
+      const ownerHash = await hashPassword('123456', ownerSalt);
+      const cashierSalt = randomSalt();
+      const cashierHash = await hashPassword('1234', cashierSalt);
+      const seniorSalt = randomSalt();
+      const seniorHash = await hashPassword('1234', seniorSalt);
+      const assistSalt = randomSalt();
+      const assistHash = await hashPassword('1234', assistSalt);
+
+      const demoTenant = {
+        id: 'zera_demo',
+        salonCode: 'demo',
+        salonName: 'ZeraSalon Flagship',
+        ownerName: 'Chủ Salon Mẫu',
+        phone: '0901 888 999',
+        plan: 'Pro Thương Mại',
+        autoLockMinutes: 15,
+        createdAt: new Date().toISOString(),
+        users: [
+          {
+            id: 'u_owner',
+            username: 'admin',
+            displayName: 'Chủ Salon (Admin)',
+            role: 'owner',
+            linkedStaffId: '',
+            salt: ownerSalt,
+            passwordHash: ownerHash,
+            active: true,
+          },
+          {
+            id: 'u_cashier',
+            username: 'letan',
+            displayName: 'Lễ tân / Thu ngân',
+            role: 'cashier',
+            linkedStaffId: '',
+            salt: cashierSalt,
+            passwordHash: cashierHash,
+            active: true,
+          },
+          {
+            id: 'u_senior',
+            username: 'thochinh',
+            displayName: 'Nguyễn Minh Tuấn',
+            role: 'senior_stylist',
+            linkedStaffId: 'st1',
+            salt: seniorSalt,
+            passwordHash: seniorHash,
+            active: true,
+          },
+          {
+            id: 'u_assist',
+            username: 'thophu',
+            displayName: 'Phạm Ngọc Hân',
+            role: 'assistant',
+            linkedStaffId: 'st4',
+            salt: assistSalt,
+            passwordHash: assistHash,
+            active: true,
+          },
+        ],
+        auditLogs: [
+          {
+            time: new Date().toLocaleString('vi-VN'),
+            user: 'Hệ thống',
+            action: 'Khởi tạo không gian ZeraSalon mẫu tách biệt dữ liệu',
+          },
+        ],
+      };
+
+      reg.tenants.push(demoTenant);
+      saveRegistry(reg);
+
+      // Giữ lại dữ liệu cũ nếu người dùng đã nhập trước khi nâng cấp sang ZeraSalon
+      const tenantKey = `zerasalon_tenant_${demoTenant.id}`;
+      if (!localStorage.getItem(tenantKey)) {
+        const legacy = localStorage.getItem(LEGACY_KEY);
+        if (legacy) {
+          localStorage.setItem(tenantKey, legacy);
+        }
+      }
+    } else {
+      // Bổ sung sẵn 2 tài khoản demo Thợ chính & Thợ phụ nếu salon demo đã tồn tại từ trước
+      const demo = reg.tenants.find((t) => t.id === 'zera_demo');
+      if (demo && Array.isArray(demo.users)) {
+        let changed = false;
+        if (!demo.users.some((u) => u.username === 'thochinh')) {
+          const s1 = randomSalt();
+          demo.users.push({
+            id: 'u_senior',
+            username: 'thochinh',
+            displayName: 'Nguyễn Minh Tuấn',
+            role: 'senior_stylist',
+            linkedStaffId: 'st1',
+            salt: s1,
+            passwordHash: await hashPassword('1234', s1),
+            active: true,
+          });
+          changed = true;
+        }
+        if (!demo.users.some((u) => u.username === 'thophu')) {
+          const s2 = randomSalt();
+          demo.users.push({
+            id: 'u_assist',
+            username: 'thophu',
+            displayName: 'Phạm Ngọc Hân',
+            role: 'assistant',
+            linkedStaffId: 'st4',
+            salt: s2,
+            passwordHash: await hashPassword('1234', s2),
+            active: true,
+          });
+          changed = true;
+        }
+        if (changed) saveRegistry(reg);
+      }
+    }
+    return reg;
+  }
+
+  function getSession() {
+    try {
+      const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.tenantId && parsed.userId) return parsed;
+    } catch (_) {}
+    return null;
+  }
+
+  function setSession(session, remember = true) {
+    if (!session) {
+      sessionStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY);
+      return;
+    }
+    const str = JSON.stringify(session);
+    sessionStorage.setItem(SESSION_KEY, str);
+    if (remember) localStorage.setItem(SESSION_KEY, str);
+    else localStorage.removeItem(SESSION_KEY);
+  }
+
+  function getCurrentContext() {
+    const sess = getSession();
+    if (!sess) return null;
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === sess.tenantId);
+    if (!tenant) return null;
+    const user = (tenant.users || []).find((u) => u.id === sess.userId && u.active !== false);
+    if (!user) return null;
+    return { sess, tenant, user };
+  }
+
+  function getTenantStorageKey() {
+    const ctx = getCurrentContext();
+    return ctx ? `zerasalon_tenant_${ctx.tenant.id}` : 'zerasalon_tenant_zera_demo';
+  }
+
+  function logAudit(action) {
+    const ctx = getCurrentContext();
+    if (!ctx) return;
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === ctx.tenant.id);
+    if (!tenant) return;
+    if (!Array.isArray(tenant.auditLogs)) tenant.auditLogs = [];
+    tenant.auditLogs.unshift({
+      time: new Date().toLocaleString('vi-VN'),
+      user: `${ctx.user.displayName} (${ROLE_LABELS[ctx.user.role] || ctx.user.role})`,
+      action,
+    });
+    if (tenant.auditLogs.length > 120) tenant.auditLogs = tenant.auditLogs.slice(0, 120);
+    saveRegistry(reg);
+  }
+
+  function hasPermission(perm) {
+    const ctx = getCurrentContext();
+    if (!ctx) return false;
+    if (ctx.user.role === 'owner') return true;
+    // Thợ chính & Thợ phụ chỉ dùng Cổng Nhân Viên (xem lương, lịch hẹn & đánh giá của riêng mình)
+    if (isStaffPortalRole(ctx.user.role)) {
+      return perm === 'view_own_salary' || perm === 'view_own_schedule';
+    }
+    // Quyền của Lễ tân / Thu ngân (cashier) — bảo vệ dữ liệu nhạy cảm của chủ salon
+    const cashierDenied = new Set([
+      'view_payroll',
+      'delete_invoice',
+      'export_all_excel',
+      'export_customers',
+      'manage_security',
+      'manage_settings',
+      'delete_staff',
+    ]);
+    return !cashierDenied.has(perm);
+  }
+
+  async function login({ salonCode, username, password, remember = true }) {
+    const reg = await ensureDefaultTenant();
+    const code = String(salonCode || '').trim().toLowerCase();
+    const uname = String(username || '').trim().toLowerCase();
+    const tenant = reg.tenants.find((t) => t.salonCode.toLowerCase() === code);
+    if (!tenant) {
+      return { ok: false, error: `Không tìm thấy mã salon "${salonCode}". Kiểm tra lại mã salon hoặc đăng ký mới.` };
+    }
+    const user = (tenant.users || []).find((u) => u.username.toLowerCase() === uname);
+    if (!user || user.active === false) {
+      return { ok: false, error: 'Tên đăng nhập không tồn tại hoặc đã bị khóa.' };
+    }
+    const checkHash = await hashPassword(password, user.salt);
+    if (checkHash !== user.passwordHash) {
+      return { ok: false, error: 'Mật khẩu không chính xác.' };
+    }
+    setSession({ tenantId: tenant.id, userId: user.id, locked: false, loginAt: Date.now() }, remember);
+    logAudit(`Đăng nhập thành công (${tenant.salonCode})`);
+    return { ok: true, tenant, user };
+  }
+
+  async function registerSalon({ salonCode, salonName, ownerName, phone, username, password }) {
+    const reg = await ensureDefaultTenant();
+    const code = String(salonCode || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const uname = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    if (!code || code.length < 3) {
+      return { ok: false, error: 'Mã salon phải có ít nhất 3 ký tự (chữ không dấu, số, _ hoặc -).' };
+    }
+    if (reg.tenants.some((t) => t.salonCode.toLowerCase() === code)) {
+      return { ok: false, error: `Mã salon "${code}" đã được chủ salon khác sử dụng.` };
+    }
+    if (!salonName.trim() || !ownerName.trim() || !uname || password.length < 4) {
+      return { ok: false, error: 'Vui lòng điền đầy đủ thông tin và mật khẩu tối thiểu 4 ký tự.' };
+    }
+
+    const salt = randomSalt();
+    const passwordHash = await hashPassword(password, salt);
+    const tenantId = `zera_${Date.now().toString(36)}`;
+    const newTenant = {
+      id: tenantId,
+      salonCode: code,
+      salonName: salonName.trim(),
+      ownerName: ownerName.trim(),
+      phone: phone.trim(),
+      plan: 'Pro Thương Mại',
+      autoLockMinutes: 15,
+      createdAt: new Date().toISOString(),
+      users: [
+        {
+          id: 'u_owner',
+          username: uname,
+          displayName: ownerName.trim(),
+          role: 'owner',
+          salt,
+          passwordHash,
+          active: true,
+        },
+      ],
+      auditLogs: [
+        {
+          time: new Date().toLocaleString('vi-VN'),
+          user: ownerName.trim(),
+          action: `Đăng ký salon mới "${salonName.trim()}" (mã: ${code})`,
+        },
+      ],
+    };
+
+    reg.tenants.push(newTenant);
+    saveRegistry(reg);
+
+    // Khởi tạo không gian dữ liệu TRẮNG SẠCH hoàn toàn cho chủ salon mới (không có dữ liệu mẫu)
+    const emptyData = window.buildEmptySalonData(salonName.trim(), phone.trim());
+    localStorage.setItem(`zerasalon_tenant_${tenantId}`, JSON.stringify(emptyData));
+
+    setSession({ tenantId, userId: 'u_owner', locked: false, loginAt: Date.now() }, true);
+    return { ok: true, tenant: newTenant, user: newTenant.users[0] };
+  }
+
+  async function addSubUser({ username, displayName, role, password, linkedStaffId = '' }) {
+    const ctx = getCurrentContext();
+    if (!ctx || ctx.user.role !== 'owner') return { ok: false, error: 'Chỉ Chủ Salon mới được tạo tài khoản.' };
+    const uname = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    const validRoles = ['owner', 'cashier', 'senior_stylist', 'assistant'];
+    const safeRole = validRoles.includes(role) ? role : 'cashier';
+    if (!uname || !displayName.trim() || password.length < 4) {
+      return { ok: false, error: 'Nhập đầy đủ tên đăng nhập, tên hiển thị và mật khẩu (>= 4 ký tự).' };
+    }
+    if (isStaffPortalRole(safeRole) && !linkedStaffId) {
+      return { ok: false, error: 'Tài khoản Thợ chính / Thợ phụ bắt buộc phải liên kết với 1 hồ sơ nhân viên để xem đúng bảng lương!' };
+    }
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === ctx.tenant.id);
+    if (tenant.users.some((u) => u.username.toLowerCase() === uname)) {
+      return { ok: false, error: `Tên đăng nhập "${uname}" đã tồn tại trong salon.` };
+    }
+    const salt = randomSalt();
+    const passwordHash = await hashPassword(password, salt);
+    tenant.users.push({
+      id: `u_${Date.now().toString(36)}`,
+      username: uname,
+      displayName: displayName.trim(),
+      role: safeRole,
+      linkedStaffId: isStaffPortalRole(safeRole) ? linkedStaffId : '',
+      salt,
+      passwordHash,
+      active: true,
+    });
+    saveRegistry(reg);
+    logAudit(`Tạo tài khoản "${displayName.trim()}" (${ROLE_LABELS[safeRole]})`);
+    return { ok: true };
+  }
+
+  async function changePassword(oldPassword, newPassword) {
+    const ctx = getCurrentContext();
+    if (!ctx) return { ok: false, error: 'Chưa đăng nhập.' };
+    if (String(newPassword || '').length < 4) {
+      return { ok: false, error: 'Mật khẩu mới phải có ít nhất 4 ký tự.' };
+    }
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === ctx.tenant.id);
+    const user = tenant.users.find((u) => u.id === ctx.user.id);
+    const checkOld = await hashPassword(oldPassword, user.salt);
+    if (checkOld !== user.passwordHash) {
+      return { ok: false, error: 'Mật khẩu hiện tại không đúng.' };
+    }
+    user.salt = randomSalt();
+    user.passwordHash = await hashPassword(newPassword, user.salt);
+    saveRegistry(reg);
+    logAudit('Đổi mật khẩu tài khoản');
+    return { ok: true };
+  }
+
+  function removeSubUser(userId) {
+    const ctx = getCurrentContext();
+    if (!ctx || ctx.user.role !== 'owner') return { ok: false, error: 'Không đủ quyền.' };
+    if (userId === ctx.user.id) return { ok: false, error: 'Không thể tự xóa tài khoản đang đăng nhập.' };
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === ctx.tenant.id);
+    const target = tenant.users.find((u) => u.id === userId);
+    tenant.users = tenant.users.filter((u) => u.id !== userId);
+    saveRegistry(reg);
+    if (target) logAudit(`Xóa tài khoản "${target.displayName}"`);
+    return { ok: true };
+  }
+
+  function updateAutoLock(minutes) {
+    const ctx = getCurrentContext();
+    if (!ctx || ctx.user.role !== 'owner') return;
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === ctx.tenant.id);
+    tenant.autoLockMinutes = Math.max(0, Number(minutes) || 0);
+    saveRegistry(reg);
+    logAudit(`Cập nhật tự khóa màn hình: ${tenant.autoLockMinutes > 0 ? `${tenant.autoLockMinutes} phút` : 'Tắt'}`);
+  }
+
+  function updateTenantProfile({ salonName, phone }) {
+    const ctx = getCurrentContext();
+    if (!ctx || ctx.user.role !== 'owner') return;
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === ctx.tenant.id);
+    if (!tenant) return;
+    if (salonName && salonName.trim()) tenant.salonName = salonName.trim();
+    if (typeof phone === 'string') tenant.phone = phone.trim();
+    saveRegistry(reg);
+  }
+
+  function lockScreen() {
+    const sess = getSession();
+    if (!sess) return;
+    sess.locked = true;
+    setSession(sess, Boolean(localStorage.getItem(SESSION_KEY)));
+    logAudit('Khóa màn hình bảo mật');
+  }
+
+  async function unlockScreen(password) {
+    const ctx = getCurrentContext();
+    if (!ctx) return { ok: false, error: 'Phiên đăng nhập không hợp lệ.' };
+    const check = await hashPassword(password, ctx.user.salt);
+    if (check !== ctx.user.passwordHash) {
+      return { ok: false, error: 'Mật khẩu mở khóa không đúng.' };
+    }
+    ctx.sess.locked = false;
+    setSession(ctx.sess, Boolean(localStorage.getItem(SESSION_KEY)));
+    logAudit('Mở khóa màn hình');
+    return { ok: true };
+  }
+
+  function logout() {
+    logAudit('Đăng xuất khỏi hệ thống');
+    setSession(null);
+  }
+
+  window.ZeraSecurity = {
+    ROLE_LABELS,
+    isStaffPortalRole,
+    ensureDefaultTenant,
+    getSession,
+    getCurrentContext,
+    getTenantStorageKey,
+    hasPermission,
+    logAudit,
+    login,
+    registerSalon,
+    addSubUser,
+    removeSubUser,
+    changePassword,
+    updateAutoLock,
+    updateTenantProfile,
+    lockScreen,
+    unlockScreen,
+    logout,
+    loadRegistry,
+  };
+})();
