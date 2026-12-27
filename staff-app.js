@@ -181,49 +181,33 @@
     gate.classList.remove('hidden');
 
     gate.innerHTML = `
-      <div class="auth-card">
-        <div class="auth-brand">
+      <div class="auth-card" style="max-width:400px">
+        <div class="auth-brand" style="margin-bottom:20px">
           <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg></div>
           <div>
             <div class="auth-title">ZeraSalon Nhân Viên</div>
-            <div class="auth-sub">Cổng xem lương, hoa hồng &amp; lịch làm việc cá nhân</div>
+            <div class="auth-sub">Cổng nhân viên</div>
           </div>
         </div>
 
-        <form id="staff-login-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
+        <form id="staff-login-form" class="form-grid" style="grid-template-columns:1fr;gap:14px">
           <div class="form-group">
-            <label class="form-label">Mã Salon *</label>
-            <input class="input" id="f-sl-code" value="demo" placeholder="Nhập mã salon do chủ cung cấp" required />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Tên đăng nhập nhân viên *</label>
-            <input class="input" id="f-sl-user" value="thochinh" placeholder="vd: thochinh, thophu..." required />
+            <label class="form-label">Tên đăng nhập</label>
+            <input class="input" id="f-sl-user" placeholder="Nhập tên đăng nhập" autocomplete="username" autofocus required />
           </div>
           <div class="form-group">
-            <label class="form-label">Mật khẩu *</label>
-            <input type="password" class="input" id="f-sl-pass" value="1234" placeholder="Nhập mật khẩu" required />
+            <label class="form-label">Mật khẩu</label>
+            <input type="password" class="input" id="f-sl-pass" placeholder="Nhập mật khẩu" autocomplete="current-password" required />
           </div>
-          <div id="sl-err" class="alert-inline error hidden"></div>
-          <button type="submit" class="btn btn-primary btn-full" style="height:42px;font-size:15px">Đăng nhập xem lương</button>
-          <div class="text-small text-muted" style="background:var(--bg);padding:10px 12px;border-radius:9px;line-height:1.55">
-            <div><strong>Tài khoản mẫu (mã salon: <code>demo</code>):</strong></div>
-            <div>• Thợ chính (Nguyễn Minh Tuấn): <code>thochinh</code> / <code>1234</code></div>
-            <div>• Thợ phụ (Phạm Ngọc Hân): <code>thophu</code> / <code>1234</code></div>
-            <div style="margin-top:6px"><a href="index.html" style="color:var(--primary);font-weight:600;text-decoration:none">← Về trang Quản trị Chủ Salon / Thu ngân</a></div>
-          </div>
+          <div id="sl-err" class="alert-inline error hidden" style="margin-top:0"></div>
+          <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Đăng nhập</button>
         </form>
-
-        <div class="security-badge-bar">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>Bảo mật riêng tư: chỉ hiển thị bảng lương &amp; lịch của riêng bạn</span>
-        </div>
       </div>
     `;
 
     gate.querySelector('#staff-login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const res = await Sec.login({
-        salonCode: gate.querySelector('#f-sl-code').value,
         username: gate.querySelector('#f-sl-user').value,
         password: gate.querySelector('#f-sl-pass').value,
       });
@@ -234,11 +218,10 @@
         return;
       }
       if (!Sec.isStaffPortalRole(res.user.role)) {
-        showToast('Tài khoản này là Chủ Salon / Thu ngân — đang chuyển về trang Quản trị...');
-        setTimeout(() => { window.location.href = 'index.html'; }, 600);
+        window.location.href = 'index.html';
         return;
       }
-      renderStaffPortal();
+      await syncFromCloudAndRender();
       showToast(`Xin chào ${res.user.displayName}!`);
     });
   }

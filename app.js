@@ -4688,88 +4688,61 @@
       return;
     }
 
-    // Chế độ Đăng nhập / Đăng ký Salon mới
-    const reg = Sec.loadRegistry();
-    const tenantListHint = reg.tenants.map((t) => `<strong>${esc(t.salonCode)}</strong> (${esc(t.salonName)})`).join(', ');
-
+    // Chế độ Đăng nhập / Đăng ký Salon mới (gọn gàng, tối giản, bảo mật chuẩn)
     gate.innerHTML = `
-      <div class="auth-card">
-        <div class="auth-brand">
+      <div class="auth-card" style="max-width:410px">
+        <div class="auth-brand" style="margin-bottom:20px">
           <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg></div>
           <div>
             <div class="auth-title">ZeraSalon</div>
-            <div class="auth-sub">Nền tảng quản lý Salon bảo mật đa chủ sở hữu</div>
+            <div class="auth-sub">Quản lý Salon &amp; Spa</div>
           </div>
         </div>
 
         <div class="auth-tabs">
-          <button type="button" class="${mode === 'login' ? 'active' : ''}" data-auth-tab="login">Đăng nhập Salon</button>
-          <button type="button" class="${mode === 'register' ? 'active' : ''}" data-auth-tab="register">Đăng ký Chủ Salon mới</button>
+          <button type="button" class="${mode === 'login' ? 'active' : ''}" data-auth-tab="login">Đăng nhập</button>
+          <button type="button" class="${mode === 'register' ? 'active' : ''}" data-auth-tab="register">Đăng ký</button>
         </div>
 
         ${
           mode === 'login'
-            ? `<form id="login-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
+            ? `<form id="login-form" class="form-grid" style="grid-template-columns:1fr;gap:14px">
                 <div class="form-group">
-                  <label class="form-label">Mã Salon *</label>
-                  <input class="input" id="f-lg-code" value="demo" placeholder="Ví dụ: demo, salonhanoi..." required />
-                </div>
-                <div class="form-group">
-                  <label class="form-label">Tên đăng nhập *</label>
-                  <input class="input" id="f-lg-user" value="admin" placeholder="admin hoặc letan" required />
+                  <label class="form-label">Tên đăng nhập</label>
+                  <input class="input" id="f-lg-user" placeholder="Nhập tên đăng nhập" autocomplete="username" autofocus required />
                 </div>
                 <div class="form-group">
-                  <label class="form-label">Mật khẩu *</label>
-                  <input type="password" class="input" id="f-lg-pass" value="123456" placeholder="Nhập mật khẩu" required />
+                  <label class="form-label">Mật khẩu</label>
+                  <input type="password" class="input" id="f-lg-pass" placeholder="Nhập mật khẩu" autocomplete="current-password" required />
                 </div>
-                <div id="auth-err" class="alert-inline error hidden"></div>
-                <button type="submit" class="btn btn-primary btn-full" style="height:42px;font-size:15px">Đăng nhập vào Salon</button>
-                <div class="text-small text-muted" style="background:var(--bg);padding:10px 12px;border-radius:9px;line-height:1.55">
-                  <div><strong>Tài khoản dùng thử (mã salon: <code>demo</code>):</strong></div>
-                  <div>• Chủ Salon (toàn quyền): <code>admin</code> / <code>123456</code></div>
-                  <div>• Thu ngân / Lễ tân: <code>letan</code> / <code>1234</code></div>
-                  <div>• Thợ chính (tự mở App NV): <code>thochinh</code> / <code>1234</code></div>
-                  <div>• Thợ phụ (tự mở App NV): <code>thophu</code> / <code>1234</code></div>
-                  <div style="margin-top:6px"><a href="nhanvien.html" style="color:var(--primary);font-weight:600;text-decoration:none">→ Mở thẳng App Nhân viên (Xem lương &amp; Lịch)</a></div>
-                  ${reg.tenants.length > 1 ? `<div style="margin-top:4px">Các salon đã tạo trên máy: ${tenantListHint}</div>` : ''}
-                </div>
+                <div id="auth-err" class="alert-inline error hidden" style="margin-top:0"></div>
+                <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Đăng nhập</button>
               </form>`
-            : `<form id="register-form" class="form-grid" style="gap:11px">
+            : `<form id="register-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
                 <div class="form-group">
-                  <label class="form-label">Mã Salon (viết liền) *</label>
-                  <input class="input" id="f-rg-code" placeholder="vd: salonminh" required />
+                  <label class="form-label">Tên Salon</label>
+                  <input class="input" id="f-rg-name" placeholder="Ví dụ: Salon Minh Anh" required />
                 </div>
                 <div class="form-group">
-                  <label class="form-label">Tên Salon *</label>
-                  <input class="input" id="f-rg-name" placeholder="Salon Minh Anh" required />
-                </div>
-                <div class="form-group">
-                  <label class="form-label">Tên Chủ Salon *</label>
-                  <input class="input" id="f-rg-owner" placeholder="Nguyễn Minh Anh" required />
+                  <label class="form-label">Họ tên Chủ Salon</label>
+                  <input class="input" id="f-rg-owner" placeholder="Nhập họ tên" required />
                 </div>
                 <div class="form-group">
                   <label class="form-label">Số điện thoại</label>
                   <input class="input" id="f-rg-phone" placeholder="0901 234 567" />
                 </div>
                 <div class="form-group">
-                  <label class="form-label">Tên đăng nhập Chủ *</label>
-                  <input class="input" id="f-rg-user" value="admin" required />
+                  <label class="form-label">Tên đăng nhập</label>
+                  <input class="input" id="f-rg-user" placeholder="Viết liền không dấu" required />
                 </div>
                 <div class="form-group">
-                  <label class="form-label">Mật khẩu (>= 4 ký tự) *</label>
-                  <input type="password" class="input" id="f-rg-pass" placeholder="Tạo mật khẩu mạnh" required />
+                  <label class="form-label">Mật khẩu</label>
+                  <input type="password" class="input" id="f-rg-pass" placeholder="Tối thiểu 4 ký tự" required />
                 </div>
-                <div id="auth-err" class="alert-inline error hidden form-group full"></div>
-                <div class="form-group full">
-                  <button type="submit" class="btn btn-primary btn-full" style="height:42px;font-size:15px">Khởi tạo Salon tách biệt ngay</button>
-                </div>
+                <div id="auth-err" class="alert-inline error hidden" style="margin-top:0"></div>
+                <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Tạo tài khoản</button>
               </form>`
         }
-
-        <div class="security-badge-bar">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>Mật khẩu băm SHA-256 + Salt · Dữ liệu mỗi Chủ Salon tách biệt tuyệt đối</span>
-        </div>
       </div>
     `;
 
@@ -4782,7 +4755,6 @@
       loginForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const res = await Sec.login({
-          salonCode: gate.querySelector('#f-lg-code').value,
           username: gate.querySelector('#f-lg-user').value,
           password: gate.querySelector('#f-lg-pass').value,
         });
@@ -4797,7 +4769,7 @@
           return;
         }
         bootTenantWorkspace();
-        showToast(`Chào mừng ${res.user.displayName} đến với ${res.tenant.salonName}!`);
+        showToast(`Chào mừng ${res.user.displayName}!`);
       });
     }
 
@@ -4806,7 +4778,6 @@
       regForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const res = await Sec.registerSalon({
-          salonCode: gate.querySelector('#f-rg-code').value,
           salonName: gate.querySelector('#f-rg-name').value,
           ownerName: gate.querySelector('#f-rg-owner').value,
           phone: gate.querySelector('#f-rg-phone').value,
@@ -4820,7 +4791,7 @@
           return;
         }
         bootTenantWorkspace();
-        showToast(`Đã khởi tạo thành công không gian riêng cho ${res.tenant.salonName}!`);
+        showToast(`Đã tạo tài khoản ${res.tenant.salonName}!`);
       });
     }
   }

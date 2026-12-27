@@ -150,25 +150,21 @@
     gate.classList.remove('hidden');
 
     gate.innerHTML = `
-      <div class="auth-card">
-        <div class="auth-brand">
+      <div class="auth-card" style="max-width:400px">
+        <div class="auth-brand" style="margin-bottom:20px">
           <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
           <div>
-            <div class="auth-title">ZeraSalon Super Admin</div>
-            <div class="auth-sub">Cổng quản trị tổng toàn bộ Chủ Salon &amp; Supabase Cloud</div>
+            <div class="auth-title">ZeraSalon Admin</div>
+            <div class="auth-sub">Quản trị hệ thống</div>
           </div>
         </div>
-        <form id="sa-login-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
+        <form id="sa-login-form" class="form-grid" style="grid-template-columns:1fr;gap:14px">
           <div class="form-group">
-            <label class="form-label">Mật khẩu quản trị tổng *</label>
-            <input type="password" class="input" id="f-sa-pass" value="zeraadmin2026" placeholder="Nhập mật khẩu Super Admin" required />
+            <label class="form-label">Mật khẩu quản trị</label>
+            <input type="password" class="input" id="f-sa-pass" placeholder="Nhập mật khẩu" autofocus required />
           </div>
-          <div id="sa-err" class="alert-inline error hidden"></div>
-          <button type="submit" class="btn btn-primary btn-full" style="height:42px;font-size:15px">Đăng nhập Quản trị Tổng</button>
-          <div class="text-small text-muted" style="background:var(--bg);padding:10px 12px;border-radius:9px">
-            <div>Mật khẩu mặc định ban đầu: <code>zeraadmin2026</code> (hãy đổi ngay trong mục <strong>Bảo mật</strong> sau khi vào).</div>
-            <div style="margin-top:6px"><a href="index.html" style="color:var(--primary);font-weight:600;text-decoration:none">← Về trang ZeraSalon</a></div>
-          </div>
+          <div id="sa-err" class="alert-inline error hidden" style="margin-top:0"></div>
+          <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Đăng nhập</button>
         </form>
       </div>
     `;

@@ -283,68 +283,98 @@
     return !cashierDenied.has(perm);
   }
 
-  async function login({ salonCode, username, password, remember = true }) {
+  async function login({ salonCode = '', username, password, remember = true }) {
     const reg = await ensureDefaultTenant();
     const code = String(salonCode || '').trim().toLowerCase();
     const uname = String(username || '').trim().toLowerCase();
-    let tenant = reg.tenants.find((t) => t.salonCode.toLowerCase() === code);
 
-    // Nếu đã kết nối Supabase Cloud -> luôn ưu tiên đồng bộ bản mới nhất từ Cloud (để áp dụng khóa/gia hạn tức thì)
+    // Đồng bộ danh sách Salon mới nhất từ Supabase Cloud (nếu đã bật)
     if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
       try {
-        const cloudTenant = await window.ZeraCloud.fetchTenantByCode(code);
-        if (cloudTenant) {
-          const idx = reg.tenants.findIndex((t) => t.id === cloudTenant.id);
-          if (idx >= 0) reg.tenants[idx] = cloudTenant;
-          else reg.tenants.push(cloudTenant);
+        const cloudList = code
+          ? [await window.ZeraCloud.fetchTenantByCode(code)].filter(Boolean)
+          : await window.ZeraCloud.fetchAllTenants();
+        if (Array.isArray(cloudList) && cloudList.length > 0) {
+          cloudList.forEach((ct) => {
+            const idx = reg.tenants.findIndex((t) => t.id === ct.id);
+            if (idx >= 0) reg.tenants[idx] = ct;
+            else reg.tenants.push(ct);
+          });
           saveRegistry(reg);
-          tenant = cloudTenant;
         }
       } catch (_) {}
     }
 
-    if (!tenant) {
-      return { ok: false, error: `Không tìm thấy mã salon "${salonCode}". Kiểm tra lại mã salon hoặc đăng ký mới.` };
+    const candidates = code
+      ? reg.tenants.filter((t) => t.salonCode.toLowerCase() === code)
+      : reg.tenants;
+
+    let matchedTenant = null;
+    let matchedUser = null;
+    let foundUserWrongPass = false;
+
+    for (const t of candidates) {
+      const u = (t.users || []).find((x) => x.username.toLowerCase() === uname);
+      if (!u) continue;
+      if (u.active === false) {
+        foundUserWrongPass = true;
+        continue;
+      }
+      const checkHash = await hashPassword(password, u.salt);
+      if (checkHash === u.passwordHash) {
+        matchedTenant = t;
+        matchedUser = u;
+        break;
+      }
+      foundUserWrongPass = true;
     }
-    if (tenant.status === 'locked') {
-      return { ok: false, error: `Salon "${tenant.salonName}" hiện đang tạm khóa. Vui lòng liên hệ quản trị ZeraSalon để được hỗ trợ.` };
+
+    if (!matchedTenant || !matchedUser) {
+      return {
+        ok: false,
+        error: foundUserWrongPass ? 'Mật khẩu không chính xác.' : 'Tên đăng nhập không tồn tại.',
+      };
     }
-    if (isTenantExpired(tenant)) {
-      return { ok: false, error: `Gói sử dụng của "${tenant.salonName}" đã hết hạn (${tenant.expiresAt}). Vui lòng liên hệ gia hạn để tiếp tục.` };
+    if (matchedTenant.status === 'locked') {
+      return { ok: false, error: `Tài khoản "${matchedTenant.salonName}" đang tạm khóa.` };
     }
-    const user = (tenant.users || []).find((u) => u.username.toLowerCase() === uname);
-    if (!user || user.active === false) {
-      return { ok: false, error: 'Tên đăng nhập không tồn tại hoặc đã bị khóa.' };
+    if (isTenantExpired(matchedTenant)) {
+      return { ok: false, error: `Gói sử dụng đã hết hạn (${matchedTenant.expiresAt}).` };
     }
-    const checkHash = await hashPassword(password, user.salt);
-    if (checkHash !== user.passwordHash) {
-      return { ok: false, error: 'Mật khẩu không chính xác.' };
-    }
-    setSession({ tenantId: tenant.id, userId: user.id, locked: false, loginAt: Date.now() }, remember);
-    logAudit(`Đăng nhập thành công (${tenant.salonCode})`);
-    return { ok: true, tenant, user };
+
+    setSession({ tenantId: matchedTenant.id, userId: matchedUser.id, locked: false, loginAt: Date.now() }, remember);
+    logAudit(`Đăng nhập thành công (${matchedTenant.salonCode})`);
+    return { ok: true, tenant: matchedTenant, user: matchedUser };
   }
 
-  async function registerSalon({ salonCode, salonName, ownerName, phone, username, password }) {
+  async function registerSalon({ salonCode = '', salonName, ownerName, phone = '', username, password }) {
     const reg = await ensureDefaultTenant();
-    const code = String(salonCode || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     const uname = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
-    if (!code || code.length < 3) {
-      return { ok: false, error: 'Mã salon phải có ít nhất 3 ký tự (chữ không dấu, số, _ hoặc -).' };
+    const autoSlug = String(salonCode || uname || salonName || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '')
+      .slice(0, 18);
+    let code = autoSlug || `salon${Date.now().toString(36).slice(-4)}`;
+    while (reg.tenants.some((t) => t.salonCode.toLowerCase() === code)) {
+      code = `${autoSlug || 'salon'}${Math.random().toString(36).slice(2, 5)}`;
     }
-    if (reg.tenants.some((t) => t.salonCode.toLowerCase() === code)) {
-      return { ok: false, error: `Mã salon "${code}" đã được chủ salon khác sử dụng.` };
+    if (!salonName.trim() || !ownerName.trim() || !uname || uname.length < 3 || password.length < 4) {
+      return { ok: false, error: 'Vui lòng nhập đầy đủ thông tin (tên đăng nhập >= 3 ký tự, mật khẩu >= 4 ký tự).' };
+    }
+    if (reg.tenants.some((t) => (t.users || []).some((u) => u.username.toLowerCase() === uname))) {
+      return { ok: false, error: `Tên đăng nhập "${uname}" đã được sử dụng.` };
     }
     if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
       try {
-        const existsCloud = await window.ZeraCloud.fetchTenantByCode(code);
-        if (existsCloud) {
-          return { ok: false, error: `Mã salon "${code}" đã tồn tại trên hệ thống Cloud.` };
+        const cloudList = await window.ZeraCloud.fetchAllTenants();
+        if (cloudList.some((t) => (t.users || []).some((u) => u.username.toLowerCase() === uname))) {
+          return { ok: false, error: `Tên đăng nhập "${uname}" đã tồn tại trên hệ thống.` };
         }
       } catch (_) {}
-    }
-    if (!salonName.trim() || !ownerName.trim() || !uname || password.length < 4) {
-      return { ok: false, error: 'Vui lòng điền đầy đủ thông tin và mật khẩu tối thiểu 4 ký tự.' };
     }
 
     const salt = randomSalt();
