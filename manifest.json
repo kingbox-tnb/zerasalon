@@ -1,0 +1,16 @@
+{
+  "name": "ZeraSalon — Quản Lý Salon Tóc & Spa",
+  "short_name": "ZeraSalon",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#10261d",
+  "theme_color": "#1b7f56",
+  "icons": [
+    {
+      "src": "logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

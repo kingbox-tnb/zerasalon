@@ -180,7 +180,7 @@
       gate.innerHTML = `
         <div class="auth-card" style="max-width:420px">
           <div class="auth-brand" style="margin-bottom:18px">
-            <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <div class="brand-mark"><img src="logo.svg" alt="ZeraSalon" class="brand-logo" /></div>
             <div>
               <div class="auth-title">Thiết lập Chủ Hệ Thống</div>
               <div class="auth-sub">Chỉ đăng ký duy nhất 1 lần</div>
@@ -254,7 +254,7 @@
       gate.innerHTML = `
         <div class="auth-card" style="max-width:400px">
           <div class="auth-brand" style="margin-bottom:18px">
-            <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <div class="brand-mark"><img src="logo.svg" alt="ZeraSalon" class="brand-logo" /></div>
             <div>
               <div class="auth-title">Khôi phục mật khẩu</div>
               <div class="auth-sub">ZeraSalon Admin</div>
@@ -323,7 +323,7 @@
     gate.innerHTML = `
       <div class="auth-card" style="max-width:400px">
         <div class="auth-brand" style="margin-bottom:20px">
-          <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <div class="brand-mark"><img src="logo.svg" alt="ZeraSalon" class="brand-logo" /></div>
           <div>
             <div class="auth-title">ZeraSalon Admin</div>
             <div class="auth-sub">Quản trị hệ thống</div>
@@ -612,8 +612,8 @@ create policy "zera_salon_states_all" on public.zera_salon_states for all using 
     root.innerHTML = `
       <header class="sa-topbar">
         <div style="display:flex;align-items:center;gap:12px">
-          <div class="brand-mark" style="width:36px;height:36px">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <div class="brand-mark" style="width:38px;height:38px">
+            <img src="logo.svg" alt="ZeraSalon" class="brand-logo" />
           </div>
           <div>
             <div style="font-weight:700;font-size:16px">ZeraSalon Super Admin</div>

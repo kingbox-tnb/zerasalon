@@ -204,7 +204,7 @@
     gate.innerHTML = `
       <div class="auth-card" style="max-width:400px">
         <div class="auth-brand" style="margin-bottom:20px">
-          <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg></div>
+          <div class="brand-mark"><img src="logo.svg" alt="ZeraSalon" class="brand-logo" /></div>
           <div>
             <div class="auth-title">ZeraSalon Nhân Viên</div>
             <div class="auth-sub">Cổng nhân viên</div>
@@ -281,7 +281,7 @@
       root.innerHTML = `
         <header class="staff-header">
           <div class="staff-header-left">
-            <div class="brand-mark" style="width:34px;height:34px">Z</div>
+            <div class="brand-mark" style="width:36px;height:36px"><img src="logo.svg" alt="ZeraSalon" class="brand-logo" /></div>
             <div><div class="fw-600">${esc(ctx.tenant.salonName)}</div><div class="text-small" style="color:#a9d4bf">${esc(ctx.user.displayName)}</div></div>
           </div>
           <button class="btn btn-secondary btn-sm" id="st-logout">Đăng xuất</button>
@@ -653,8 +653,8 @@
     root.innerHTML = `
       <header class="staff-header">
         <div class="staff-header-left">
-          <div class="brand-mark" style="width:36px;height:36px">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+          <div class="brand-mark" style="width:38px;height:38px">
+            <img src="logo.svg" alt="ZeraSalon" class="brand-logo" />
           </div>
           <div>
             <div style="font-weight:700;font-size:15px">${esc(state.settings?.salonName || ctx.tenant.salonName)}</div>

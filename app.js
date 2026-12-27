@@ -2306,6 +2306,7 @@
     return `
       <div class="receipt-preview">
         <div class="receipt-center">
+          <img src="logo.svg" alt="ZeraSalon" style="width:42px;height:42px;border-radius:10px;margin:0 auto 6px;display:block" />
           <div class="receipt-title">${esc(s.salonName)}</div>
           <div class="text-small text-muted">${esc(s.address)}</div>
           <div class="text-small text-muted">Hotline: ${esc(s.phone)}</div>
@@ -3574,6 +3575,7 @@
     const slipHTML = `
       <div class="receipt-preview" style="max-width:480px">
         <div class="receipt-center">
+          <img src="logo.svg" alt="ZeraSalon" style="width:40px;height:40px;border-radius:10px;margin:0 auto 6px;display:block" />
           <div class="receipt-title">${esc(s.salonName)}</div>
           <div class="text-small text-muted">${esc(s.address)}</div>
           <div style="margin-top:8px;font-weight:700;font-size:15px">PHIẾU LƯƠNG NHÂN VIÊN</div>
@@ -4825,7 +4827,7 @@
       gate.innerHTML = `
         <div class="auth-card">
           <div class="auth-brand">
-            <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+            <div class="brand-mark"><img src="logo.svg" alt="ZeraSalon" class="brand-logo" /></div>
             <div>
               <div class="auth-title">Màn hình đã khóa</div>
               <div class="auth-sub">${esc(ctx.tenant.salonName)} · ${esc(ctx.user.displayName)}</div>
@@ -4866,7 +4868,7 @@
     gate.innerHTML = `
       <div class="auth-card" style="max-width:410px">
         <div class="auth-brand" style="margin-bottom:20px">
-          <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg></div>
+          <div class="brand-mark"><img src="logo.svg" alt="ZeraSalon" class="brand-logo" /></div>
           <div>
             <div class="auth-title">ZeraSalon</div>
             <div class="auth-sub">Quản lý Salon &amp; Spa</div>
