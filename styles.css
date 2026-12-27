@@ -1453,6 +1453,58 @@ h1, h2, h3, h4, p {
   border-bottom: 0;
 }
 
+/* ===== Password Input with Eye Toggle ===== */
+.pass-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pass-wrap .input {
+  width: 100%;
+  padding-right: 40px;
+}
+
+.pass-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+
+.pass-toggle:hover {
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+.pass-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+
+.recovery-code-box {
+  background: #10261d;
+  color: #a8f0cd;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-align: center;
+  padding: 13px 16px;
+  border-radius: 10px;
+  user-select: all;
+}
+
 .pay-method {
   border: 1px solid var(--border-strong);
   background: var(--surface);

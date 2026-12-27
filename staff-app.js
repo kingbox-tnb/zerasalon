@@ -180,6 +180,7 @@
     root.innerHTML = '';
     gate.classList.remove('hidden');
 
+    const EYE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
     gate.innerHTML = `
       <div class="auth-card" style="max-width:400px">
         <div class="auth-brand" style="margin-bottom:20px">
@@ -197,13 +198,28 @@
           </div>
           <div class="form-group">
             <label class="form-label">Mật khẩu</label>
-            <input type="password" class="input" id="f-sl-pass" placeholder="Nhập mật khẩu" autocomplete="current-password" required />
+            <div class="pass-wrap">
+              <input type="password" class="input" id="f-sl-pass" placeholder="Nhập mật khẩu" autocomplete="current-password" required />
+              <button type="button" class="pass-toggle" id="btn-sl-eye" title="Hiện / ẩn mật khẩu">${EYE_SVG}</button>
+            </div>
           </div>
           <div id="sl-err" class="alert-inline error hidden" style="margin-top:0"></div>
           <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Đăng nhập</button>
+          <div style="text-align:center">
+            <button type="button" id="btn-sl-forgot" style="border:0;background:none;color:var(--primary);font-size:13px;font-weight:600;cursor:pointer">Quên mật khẩu?</button>
+          </div>
         </form>
       </div>
     `;
+
+    gate.querySelector('#btn-sl-eye').addEventListener('click', (e) => {
+      const inp = gate.querySelector('#f-sl-pass');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+      e.currentTarget.style.color = inp.type === 'text' ? 'var(--primary)' : '';
+    });
+    gate.querySelector('#btn-sl-forgot').addEventListener('click', () => {
+      showToast('Vui lòng liên hệ Chủ Salon để cấp lại mật khẩu mới cho bạn.', 'info');
+    });
 
     gate.querySelector('#staff-login-form').addEventListener('submit', async (e) => {
       e.preventDefault();

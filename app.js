@@ -4632,6 +4632,20 @@
     });
   }
 
+  const EYE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+
+  function bindPassToggles(rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll('.pass-toggle').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inp = btn.parentElement?.querySelector('input');
+        if (!inp) return;
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+        btn.style.color = inp.type === 'text' ? 'var(--primary)' : '';
+      });
+    });
+  }
+
   function renderAuthGate(mode = 'login') {
     const gate = document.getElementById('auth-gate');
     if (!gate || !Sec) return;
@@ -4688,7 +4702,7 @@
       return;
     }
 
-    // Chế độ Đăng nhập / Đăng ký Salon mới (gọn gàng, tối giản, bảo mật chuẩn)
+    // Chế độ Đăng nhập / Đăng ký / Quên mật khẩu (gọn gàng, tối giản, bảo mật chuẩn)
     gate.innerHTML = `
       <div class="auth-card" style="max-width:410px">
         <div class="auth-brand" style="margin-bottom:20px">
@@ -4699,10 +4713,14 @@
           </div>
         </div>
 
-        <div class="auth-tabs">
-          <button type="button" class="${mode === 'login' ? 'active' : ''}" data-auth-tab="login">Đăng nhập</button>
-          <button type="button" class="${mode === 'register' ? 'active' : ''}" data-auth-tab="register">Đăng ký</button>
-        </div>
+        ${
+          mode !== 'forgot'
+            ? `<div class="auth-tabs">
+                <button type="button" class="${mode === 'login' ? 'active' : ''}" data-auth-tab="login">Đăng nhập</button>
+                <button type="button" class="${mode === 'register' ? 'active' : ''}" data-auth-tab="register">Đăng ký</button>
+              </div>`
+            : ''
+        }
 
         ${
           mode === 'login'
@@ -4713,12 +4731,19 @@
                 </div>
                 <div class="form-group">
                   <label class="form-label">Mật khẩu</label>
-                  <input type="password" class="input" id="f-lg-pass" placeholder="Nhập mật khẩu" autocomplete="current-password" required />
+                  <div class="pass-wrap">
+                    <input type="password" class="input" id="f-lg-pass" placeholder="Nhập mật khẩu" autocomplete="current-password" required />
+                    <button type="button" class="pass-toggle" title="Hiện / ẩn mật khẩu">${EYE_SVG}</button>
+                  </div>
                 </div>
                 <div id="auth-err" class="alert-inline error hidden" style="margin-top:0"></div>
                 <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Đăng nhập</button>
+                <div style="text-align:center">
+                  <button type="button" id="btn-go-forgot" style="border:0;background:none;color:var(--primary);font-size:13px;font-weight:600;cursor:pointer">Quên mật khẩu?</button>
+                </div>
               </form>`
-            : `<form id="register-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
+            : mode === 'register'
+            ? `<form id="register-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
                 <div class="form-group">
                   <label class="form-label">Tên Salon</label>
                   <input class="input" id="f-rg-name" placeholder="Ví dụ: Salon Minh Anh" required />
@@ -4737,18 +4762,46 @@
                 </div>
                 <div class="form-group">
                   <label class="form-label">Mật khẩu</label>
-                  <input type="password" class="input" id="f-rg-pass" placeholder="Tối thiểu 4 ký tự" required />
+                  <div class="pass-wrap">
+                    <input type="password" class="input" id="f-rg-pass" placeholder="Tối thiểu 4 ký tự" required />
+                    <button type="button" class="pass-toggle" title="Hiện / ẩn mật khẩu">${EYE_SVG}</button>
+                  </div>
                 </div>
                 <div id="auth-err" class="alert-inline error hidden" style="margin-top:0"></div>
                 <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Tạo tài khoản</button>
+              </form>`
+            : `<form id="forgot-form" class="form-grid" style="grid-template-columns:1fr;gap:13px">
+                <div class="fw-600" style="font-size:15px">Khôi phục mật khẩu</div>
+                <div class="text-small text-muted">Chủ Salon nhập <strong>Mã khôi phục</strong> đã lưu khi đăng ký. Nhân viên vui lòng liên hệ Chủ Salon để cấp lại mật khẩu.</div>
+                <div class="form-group">
+                  <label class="form-label">Tên đăng nhập Chủ Salon</label>
+                  <input class="input" id="f-fg-user" placeholder="Nhập tên đăng nhập" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Mã khôi phục</label>
+                  <input class="input" id="f-fg-code" placeholder="ZERA-XXXX-XXXX" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Mật khẩu mới</label>
+                  <div class="pass-wrap">
+                    <input type="password" class="input" id="f-fg-pass" placeholder="Tối thiểu 4 ký tự" required />
+                    <button type="button" class="pass-toggle" title="Hiện / ẩn mật khẩu">${EYE_SVG}</button>
+                  </div>
+                </div>
+                <div id="auth-err" class="alert-inline error hidden" style="margin-top:0"></div>
+                <button type="submit" class="btn btn-primary btn-full" style="height:44px">Đặt lại mật khẩu</button>
+                <button type="button" class="btn btn-secondary btn-full" data-auth-tab="login">Quay lại đăng nhập</button>
               </form>`
         }
       </div>
     `;
 
+    bindPassToggles(gate);
     gate.querySelectorAll('[data-auth-tab]').forEach((b) =>
       b.addEventListener('click', () => renderAuthGate(b.dataset.authTab))
     );
+    const goForgot = gate.querySelector('#btn-go-forgot');
+    if (goForgot) goForgot.addEventListener('click', () => renderAuthGate('forgot'));
 
     const loginForm = gate.querySelector('#login-form');
     if (loginForm) {
@@ -4791,7 +4844,38 @@
           return;
         }
         bootTenantWorkspace();
-        showToast(`Đã tạo tài khoản ${res.tenant.salonName}!`);
+        if (res.recoveryCode) {
+          openModal({
+            title: 'Lưu lại Mã khôi phục mật khẩu',
+            bodyHTML: `
+              <div style="margin-bottom:12px">Đây là <strong>Mã khôi phục duy nhất</strong> dùng để lấy lại mật khẩu nếu bạn quên. Hãy chụp ảnh hoặc chép lại ngay:</div>
+              <div class="recovery-code-box">${esc(res.recoveryCode)}</div>
+            `,
+            footerHTML: `<button class="btn btn-primary" id="m-ok-rc">Tôi đã lưu mã này</button>`,
+            onOpen: (_, footer) => footer.querySelector('#m-ok-rc').addEventListener('click', closeModal),
+          });
+        }
+      });
+    }
+
+    const forgotForm = gate.querySelector('#forgot-form');
+    if (forgotForm) {
+      forgotForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const res = await Sec.resetOwnerPasswordWithRecovery({
+          username: gate.querySelector('#f-fg-user').value,
+          recoveryCode: gate.querySelector('#f-fg-code').value,
+          newPassword: gate.querySelector('#f-fg-pass').value,
+        });
+        if (!res.ok) {
+          const errEl = gate.querySelector('#auth-err');
+          errEl.textContent = res.error;
+          errEl.classList.remove('hidden');
+          return;
+        }
+        renderAuthGate('login');
+        showToast('Đặt lại mật khẩu thành công! Mã khôi phục mới đã được tạo.');
+        alert(`Đặt lại mật khẩu thành công!\n\nMã khôi phục MỚI của bạn (lưu lại ngay):\n${res.newRecoveryCode}`);
       });
     }
   }
@@ -4907,7 +4991,7 @@
                               <td><code>${esc(u.username)}</code></td>
                               <td><span class="badge no-dot ${roleCls}">${esc(Sec.ROLE_LABELS[u.role] || u.role)}</span></td>
                               <td class="text-small text-muted">${linked ? esc(linked.name) : '—'}</td>
-                              <td class="text-right">${u.id === ctx.user.id ? '<span class="text-small text-muted">Đang dùng</span>' : `<button type="button" class="btn btn-danger-soft btn-xs" data-su-del="${u.id}">Xóa</button>`}</td>
+                              <td class="text-right">${u.id === ctx.user.id ? '<span class="text-small text-muted">Đang dùng</span>' : `<div class="actions-cell"><button type="button" class="btn btn-secondary btn-xs" data-su-reset="${u.id}">Cấp lại MK</button><button type="button" class="btn btn-danger-soft btn-xs" data-su-del="${u.id}">Xóa</button></div>`}</td>
                             </tr>`;
                           })
                           .join('')}
@@ -5034,6 +5118,17 @@
               refresh();
             });
           }
+
+          body.querySelectorAll('[data-su-reset]').forEach((b) =>
+            b.addEventListener('click', async () => {
+              const newP = prompt('Nhập mật khẩu mới cho tài khoản này (>= 4 ký tự):');
+              if (newP === null) return;
+              const res = await Sec.resetSubUserPassword(b.dataset.suReset, newP.trim());
+              if (!res.ok) { showToast(res.error, 'error'); return; }
+              showToast('Đã cấp lại mật khẩu mới cho nhân viên!');
+              refresh();
+            })
+          );
 
           body.querySelectorAll('[data-su-del]').forEach((b) =>
             b.addEventListener('click', () => {

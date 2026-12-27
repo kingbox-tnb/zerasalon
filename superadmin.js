@@ -4,8 +4,47 @@
 
   const Sec = window.ZeraSecurity;
   const Cloud = window.ZeraCloud;
-  const SA_PASS_KEY = 'zerasalon_superadmin_pass_v1';
+  const SA_AUTH_KEY = 'zerasalon_superadmin_owner_v2';
   const SA_SESSION_KEY = 'zerasalon_superadmin_sess_v1';
+  const EYE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+
+  function bindPassToggles(el) {
+    if (!el) return;
+    el.querySelectorAll('.pass-toggle').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inp = btn.parentElement?.querySelector('input');
+        if (!inp) return;
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+        btn.style.color = inp.type === 'text' ? 'var(--primary)' : '';
+      });
+    });
+  }
+
+  function getSuperAdminAccount() {
+    try {
+      const raw = localStorage.getItem(SA_AUTH_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.username && parsed.hash && parsed.salt) return parsed;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function verifySuperAdminCredentials(username, pass) {
+    const acc = getSuperAdminAccount();
+    if (!acc) return false;
+    if (String(username || '').trim().toLowerCase() !== acc.username.toLowerCase()) return false;
+    const h = await Sec.hashPassword(pass, acc.salt);
+    return h === acc.hash;
+  }
+
+  async function verifySuperAdminPassOnly(pass) {
+    const acc = getSuperAdminAccount();
+    if (!acc) return false;
+    const h = await Sec.hashPassword(pass, acc.salt);
+    return h === acc.hash;
+  }
 
   const esc = (str) =>
     String(str ?? '')
@@ -70,21 +109,6 @@
 
   document.getElementById('modal-close').addEventListener('click', closeModal);
 
-  async function ensureSuperAdminPass() {
-    if (!localStorage.getItem(SA_PASS_KEY)) {
-      const salt = Sec.randomSalt();
-      const hash = await Sec.hashPassword('zeraadmin2026', salt);
-      localStorage.setItem(SA_PASS_KEY, JSON.stringify({ salt, hash }));
-    }
-  }
-
-  async function verifySuperAdminPass(pass) {
-    await ensureSuperAdminPass();
-    const rec = JSON.parse(localStorage.getItem(SA_PASS_KEY));
-    const h = await Sec.hashPassword(pass, rec.salt);
-    return h === rec.hash;
-  }
-
   const ui = {
     tab: 'tenants', // 'tenants' | 'cloud' | 'security'
     search: '',
@@ -143,11 +167,158 @@
     }
   }
 
-  function renderLogin() {
+  function renderLogin(mode = 'login') {
     const gate = document.getElementById('sa-auth-gate');
     const root = document.getElementById('sa-root');
     root.innerHTML = '';
     gate.classList.remove('hidden');
+
+    const existingAcc = getSuperAdminAccount();
+
+    // Lần đầu tiên duy nhất: Bắt buộc Chủ Hệ Thống tự đăng ký tài khoản & mật khẩu riêng (KHÔNG có MK mặc định!)
+    if (!existingAcc) {
+      gate.innerHTML = `
+        <div class="auth-card" style="max-width:420px">
+          <div class="auth-brand" style="margin-bottom:18px">
+            <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <div>
+              <div class="auth-title">Thiết lập Chủ Hệ Thống</div>
+              <div class="auth-sub">Chỉ đăng ký duy nhất 1 lần</div>
+            </div>
+          </div>
+          <form id="sa-setup-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
+            <div class="form-group">
+              <label class="form-label">Tên đăng nhập riêng của bạn *</label>
+              <input class="input" id="f-sa-setup-user" placeholder="Tối thiểu 4 ký tự (không nên dùng admin)" required autofocus />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Mật khẩu mạnh (>= 8 ký tự) *</label>
+              <div class="pass-wrap">
+                <input type="password" class="input" id="f-sa-setup-pass" placeholder="Tối thiểu 8 ký tự" required />
+                <button type="button" class="pass-toggle" title="Hiện / ẩn mật khẩu">${EYE_SVG}</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Nhập lại mật khẩu *</label>
+              <div class="pass-wrap">
+                <input type="password" class="input" id="f-sa-setup-pass2" placeholder="Nhập lại mật khẩu" required />
+                <button type="button" class="pass-toggle" title="Hiện / ẩn mật khẩu">${EYE_SVG}</button>
+              </div>
+            </div>
+            <div id="sa-err" class="alert-inline error hidden" style="margin-top:0"></div>
+            <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Kích hoạt quyền Chủ Hệ Thống</button>
+          </form>
+        </div>
+      `;
+      bindPassToggles(gate);
+      gate.querySelector('#sa-setup-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const err = gate.querySelector('#sa-err');
+        const uname = gate.querySelector('#f-sa-setup-user').value.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+        const p1 = gate.querySelector('#f-sa-setup-pass').value;
+        const p2 = gate.querySelector('#f-sa-setup-pass2').value;
+        if (uname.length < 4) { err.textContent = 'Tên đăng nhập tối thiểu 4 ký tự (chữ không dấu, số).'; err.classList.remove('hidden'); return; }
+        if (p1.length < 8) { err.textContent = 'Mật khẩu Chủ Hệ Thống phải từ 8 ký tự trở lên.'; err.classList.remove('hidden'); return; }
+        if (p1 !== p2) { err.textContent = 'Hai lần nhập mật khẩu không khớp.'; err.classList.remove('hidden'); return; }
+
+        const salt = Sec.randomSalt();
+        const hash = await Sec.hashPassword(p1, salt);
+        const recoveryCode = Sec.generateRecoveryCode();
+        const rSalt = Sec.randomSalt();
+        const rHash = await Sec.hashPassword(recoveryCode, rSalt);
+        localStorage.setItem(SA_AUTH_KEY, JSON.stringify({
+          username: uname,
+          salt,
+          hash,
+          recoverySalt: rSalt,
+          recoveryHash: rHash,
+          createdAt: new Date().toISOString(),
+        }));
+        sessionStorage.setItem(SA_SESSION_KEY, '1');
+        await loadTenants();
+        renderDashboard();
+        openModal({
+          title: 'Lưu lại Mã khôi phục Master',
+          bodyHTML: `
+            <div style="margin-bottom:12px">Tài khoản Chủ Hệ Thống đã được khóa riêng cho bạn (<code>${esc(uname)}</code>). Hãy lưu <strong>Mã khôi phục Master</strong> này ở nơi an toàn để lấy lại mật khẩu nếu quên:</div>
+            <div class="recovery-code-box">${esc(recoveryCode)}</div>
+          `,
+          footerHTML: `<button class="btn btn-primary" id="m-ok-master">Tôi đã lưu mã an toàn</button>`,
+          onOpen: (_, footer) => footer.querySelector('#m-ok-master').addEventListener('click', closeModal),
+        });
+      });
+      return;
+    }
+
+    if (mode === 'forgot') {
+      gate.innerHTML = `
+        <div class="auth-card" style="max-width:400px">
+          <div class="auth-brand" style="margin-bottom:18px">
+            <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <div>
+              <div class="auth-title">Khôi phục mật khẩu</div>
+              <div class="auth-sub">ZeraSalon Admin</div>
+            </div>
+          </div>
+          <form id="sa-forgot-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
+            <div class="form-group">
+              <label class="form-label">Tên đăng nhập</label>
+              <input class="input" id="f-saf-user" placeholder="Tên đăng nhập của bạn" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Mã khôi phục Master</label>
+              <input class="input" id="f-saf-code" placeholder="ZERA-XXXX-XXXX" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Mật khẩu mới (>= 8 ký tự)</label>
+              <div class="pass-wrap">
+                <input type="password" class="input" id="f-saf-pass" placeholder="Nhập mật khẩu mới" required />
+                <button type="button" class="pass-toggle" title="Hiện / ẩn mật khẩu">${EYE_SVG}</button>
+              </div>
+            </div>
+            <div id="sa-err" class="alert-inline error hidden" style="margin-top:0"></div>
+            <button type="submit" class="btn btn-primary btn-full" style="height:44px">Đặt lại mật khẩu</button>
+            <button type="button" class="btn btn-secondary btn-full" id="btn-back-salogin">Quay lại đăng nhập</button>
+          </form>
+        </div>
+      `;
+      bindPassToggles(gate);
+      gate.querySelector('#btn-back-salogin').addEventListener('click', () => renderLogin('login'));
+      gate.querySelector('#sa-forgot-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const err = gate.querySelector('#sa-err');
+        const lockMsg = Sec.checkLockoutMessage('superadmin');
+        if (lockMsg) { err.textContent = lockMsg; err.classList.remove('hidden'); return; }
+        const uname = gate.querySelector('#f-saf-user').value.trim().toLowerCase();
+        const code = gate.querySelector('#f-saf-code').value.trim().toUpperCase();
+        const newP = gate.querySelector('#f-saf-pass').value;
+        if (newP.length < 8) { err.textContent = 'Mật khẩu mới tối thiểu 8 ký tự.'; err.classList.remove('hidden'); return; }
+        const h = await Sec.hashPassword(code, existingAcc.recoverySalt);
+        if (uname !== existingAcc.username.toLowerCase() || h !== existingAcc.recoveryHash) {
+          Sec.recordLoginAttempt('superadmin', false, 5, 10);
+          err.textContent = 'Tên đăng nhập hoặc Mã khôi phục không đúng.';
+          err.classList.remove('hidden');
+          return;
+        }
+        Sec.recordLoginAttempt('superadmin', true);
+        const newSalt = Sec.randomSalt();
+        const newHash = await Sec.hashPassword(newP, newSalt);
+        const nextCode = Sec.generateRecoveryCode();
+        const nextRSalt = Sec.randomSalt();
+        const nextRHash = await Sec.hashPassword(nextCode, nextRSalt);
+        localStorage.setItem(SA_AUTH_KEY, JSON.stringify({
+          ...existingAcc,
+          salt: newSalt,
+          hash: newHash,
+          recoverySalt: nextRSalt,
+          recoveryHash: nextRHash,
+        }));
+        renderLogin('login');
+        showToast('Đặt lại mật khẩu thành công!');
+        alert(`Đặt lại mật khẩu thành công!\n\nMã khôi phục Master MỚI của bạn:\n${nextCode}`);
+      });
+      return;
+    }
 
     gate.innerHTML = `
       <div class="auth-card" style="max-width:400px">
@@ -160,28 +331,51 @@
         </div>
         <form id="sa-login-form" class="form-grid" style="grid-template-columns:1fr;gap:14px">
           <div class="form-group">
-            <label class="form-label">Mật khẩu quản trị</label>
-            <input type="password" class="input" id="f-sa-pass" placeholder="Nhập mật khẩu" autofocus required />
+            <label class="form-label">Tên đăng nhập</label>
+            <input class="input" id="f-sa-user" placeholder="Nhập tên đăng nhập" autocomplete="username" autofocus required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mật khẩu</label>
+            <div class="pass-wrap">
+              <input type="password" class="input" id="f-sa-pass" placeholder="Nhập mật khẩu" autocomplete="current-password" required />
+              <button type="button" class="pass-toggle" title="Hiện / ẩn mật khẩu">${EYE_SVG}</button>
+            </div>
           </div>
           <div id="sa-err" class="alert-inline error hidden" style="margin-top:0"></div>
           <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Đăng nhập</button>
+          <div style="text-align:center">
+            <button type="button" id="btn-sa-forgot" style="border:0;background:none;color:var(--primary);font-size:13px;font-weight:600;cursor:pointer">Quên mật khẩu?</button>
+          </div>
         </form>
       </div>
     `;
 
+    bindPassToggles(gate);
+    gate.querySelector('#btn-sa-forgot').addEventListener('click', () => renderLogin('forgot'));
     gate.querySelector('#sa-login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const ok = await verifySuperAdminPass(gate.querySelector('#f-sa-pass').value);
+      const err = gate.querySelector('#sa-err');
+      const lockMsg = Sec.checkLockoutMessage('superadmin');
+      if (lockMsg) { err.textContent = lockMsg; err.classList.remove('hidden'); return; }
+
+      const ok = await verifySuperAdminCredentials(
+        gate.querySelector('#f-sa-user').value,
+        gate.querySelector('#f-sa-pass').value
+      );
       if (!ok) {
-        const err = gate.querySelector('#sa-err');
-        err.textContent = 'Mật khẩu Super Admin không chính xác!';
+        const st = Sec.recordLoginAttempt('superadmin', false, 5, 10);
+        const remain = Math.max(0, 5 - st.fails);
+        err.textContent = st.lockedUntil
+          ? 'Nhập sai quá 5 lần. Tạm khóa 10 phút để bảo mật.'
+          : `Sai tên đăng nhập hoặc mật khẩu. (Còn ${remain} lần thử)`;
         err.classList.remove('hidden');
         return;
       }
+      Sec.recordLoginAttempt('superadmin', true);
       sessionStorage.setItem(SA_SESSION_KEY, '1');
       await loadTenants();
       renderDashboard();
-      showToast('Đăng nhập Super Admin thành công!');
+      showToast('Đăng nhập quản trị thành công!');
     });
   }
 
@@ -570,12 +764,13 @@ create policy "zera_salon_states_all" on public.zera_salon_states for all using 
       chgPassBtn.addEventListener('click', async () => {
         const oldP = root.querySelector('#f-sa-old').value;
         const newP = root.querySelector('#f-sa-new').value;
-        if (!(await verifySuperAdminPass(oldP))) { showToast('Mật khẩu hiện tại không đúng!', 'error'); return; }
-        if (newP.length < 6) { showToast('Mật khẩu mới tối thiểu 6 ký tự!', 'error'); return; }
+        if (!(await verifySuperAdminPassOnly(oldP))) { showToast('Mật khẩu hiện tại không đúng!', 'error'); return; }
+        if (newP.length < 8) { showToast('Mật khẩu mới tối thiểu 8 ký tự!', 'error'); return; }
+        const acc = getSuperAdminAccount();
         const salt = Sec.randomSalt();
         const hash = await Sec.hashPassword(newP, salt);
-        localStorage.setItem(SA_PASS_KEY, JSON.stringify({ salt, hash }));
-        showToast('Đã đổi mật khẩu Super Admin thành công!');
+        localStorage.setItem(SA_AUTH_KEY, JSON.stringify({ ...acc, salt, hash }));
+        showToast('Đã đổi mật khẩu quản trị thành công!');
         renderDashboard();
       });
     }
@@ -757,12 +952,11 @@ create policy "zera_salon_states_all" on public.zera_salon_states for all using 
   }
 
   async function init() {
-    await ensureSuperAdminPass();
-    if (sessionStorage.getItem(SA_SESSION_KEY) === '1') {
+    if (sessionStorage.getItem(SA_SESSION_KEY) === '1' && getSuperAdminAccount()) {
       await loadTenants();
       renderDashboard();
     } else {
-      renderLogin();
+      renderLogin('login');
     }
   }
 

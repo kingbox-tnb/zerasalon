@@ -5,6 +5,50 @@
   const REGISTRY_KEY = 'zerasalon_tenants_registry_v1';
   const SESSION_KEY = 'zerasalon_active_session_v1';
   const LEGACY_KEY = 'lumisalon_vn_state_v1';
+  const LOCKOUT_KEY = 'zerasalon_login_lockout_v1';
+
+  function generateRecoveryCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    return `ZERA-${seg()}-${seg()}`;
+  }
+
+  function getLockoutState(scope = 'user') {
+    try {
+      const all = JSON.parse(localStorage.getItem(LOCKOUT_KEY) || '{}');
+      return all[scope] || { fails: 0, lockedUntil: 0 };
+    } catch (_) {
+      return { fails: 0, lockedUntil: 0 };
+    }
+  }
+
+  function recordLoginAttempt(scope, success, maxFails = 5, lockMinutes = 5) {
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(LOCKOUT_KEY) || '{}'); } catch (_) {}
+    if (success) {
+      all[scope] = { fails: 0, lockedUntil: 0 };
+    } else {
+      const cur = all[scope] || { fails: 0, lockedUntil: 0 };
+      const nextFails = (cur.fails || 0) + 1;
+      all[scope] = {
+        fails: nextFails,
+        lockedUntil: nextFails >= maxFails ? Date.now() + lockMinutes * 60 * 1000 : 0,
+      };
+    }
+    localStorage.setItem(LOCKOUT_KEY, JSON.stringify(all));
+    return all[scope];
+  }
+
+  function checkLockoutMessage(scope = 'user') {
+    const st = getLockoutState(scope);
+    if (st.lockedUntil && st.lockedUntil > Date.now()) {
+      const secs = Math.ceil((st.lockedUntil - Date.now()) / 1000);
+      const mins = Math.floor(secs / 60);
+      const rem = secs % 60;
+      return `Nhập sai quá nhiều lần. Vui lòng thử lại sau ${mins > 0 ? `${mins} phút ` : ''}${rem} giây.`;
+    }
+    return '';
+  }
 
   // Băm mật khẩu an toàn bằng Web Crypto SHA-256 + Salt (có fallback cho môi trường không có crypto.subtle)
   async function hashPassword(password, salt) {
@@ -284,6 +328,9 @@
   }
 
   async function login({ salonCode = '', username, password, remember = true }) {
+    const lockMsg = checkLockoutMessage('user');
+    if (lockMsg) return { ok: false, error: lockMsg };
+
     const reg = await ensureDefaultTenant();
     const code = String(salonCode || '').trim().toLowerCase();
     const uname = String(username || '').trim().toLowerCase();
@@ -330,9 +377,13 @@
     }
 
     if (!matchedTenant || !matchedUser) {
+      const st = recordLoginAttempt('user', false, 5, 5);
+      const remain = Math.max(0, 5 - st.fails);
       return {
         ok: false,
-        error: foundUserWrongPass ? 'Mật khẩu không chính xác.' : 'Tên đăng nhập không tồn tại.',
+        error: st.lockedUntil
+          ? 'Nhập sai quá 5 lần. Tài khoản tạm khóa 5 phút để bảo mật.'
+          : `${foundUserWrongPass ? 'Mật khẩu không chính xác.' : 'Tên đăng nhập không tồn tại.'} (Còn ${remain} lần thử)`,
       };
     }
     if (matchedTenant.status === 'locked') {
@@ -342,6 +393,7 @@
       return { ok: false, error: `Gói sử dụng đã hết hạn (${matchedTenant.expiresAt}).` };
     }
 
+    recordLoginAttempt('user', true);
     setSession({ tenantId: matchedTenant.id, userId: matchedUser.id, locked: false, loginAt: Date.now() }, remember);
     logAudit(`Đăng nhập thành công (${matchedTenant.salonCode})`);
     return { ok: true, tenant: matchedTenant, user: matchedUser };
@@ -379,6 +431,9 @@
 
     const salt = randomSalt();
     const passwordHash = await hashPassword(password, salt);
+    const recoveryCode = generateRecoveryCode();
+    const recoverySalt = randomSalt();
+    const recoveryHash = await hashPassword(recoveryCode, recoverySalt);
     const tenantId = `zera_${Date.now().toString(36)}`;
     const newTenant = {
       id: tenantId,
@@ -390,6 +445,8 @@
       status: 'active',
       expiresAt: addDaysISO(14),
       autoLockMinutes: 15,
+      recoverySalt,
+      recoveryHash,
       createdAt: new Date().toISOString(),
       users: [
         {
@@ -400,6 +457,8 @@
           linkedStaffId: '',
           salt,
           passwordHash,
+          recoverySalt,
+          recoveryHash,
           active: true,
         },
       ],
@@ -428,7 +487,99 @@
     }
 
     setSession({ tenantId, userId: 'u_owner', locked: false, loginAt: Date.now() }, true);
-    return { ok: true, tenant: newTenant, user: newTenant.users[0] };
+    return { ok: true, tenant: newTenant, user: newTenant.users[0], recoveryCode };
+  }
+
+  async function resetOwnerPasswordWithRecovery({ username, recoveryCode, newPassword }) {
+    const lockMsg = checkLockoutMessage('recovery');
+    if (lockMsg) return { ok: false, error: lockMsg };
+    const uname = String(username || '').trim().toLowerCase();
+    const code = String(recoveryCode || '').trim().toUpperCase();
+    if (!uname || !code || String(newPassword || '').length < 4) {
+      return { ok: false, error: 'Nhập đầy đủ tên đăng nhập, mã khôi phục và mật khẩu mới (>= 4 ký tự).' };
+    }
+    const reg = await ensureDefaultTenant();
+    if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
+      try {
+        const cloudList = await window.ZeraCloud.fetchAllTenants();
+        if (Array.isArray(cloudList) && cloudList.length > 0) {
+          cloudList.forEach((ct) => {
+            const idx = reg.tenants.findIndex((t) => t.id === ct.id);
+            if (idx >= 0) reg.tenants[idx] = ct;
+            else reg.tenants.push(ct);
+          });
+          saveRegistry(reg);
+        }
+      } catch (_) {}
+    }
+    let matchedTenant = null;
+    let matchedUser = null;
+    for (const t of reg.tenants) {
+      const u = (t.users || []).find((x) => x.username.toLowerCase() === uname && x.role === 'owner');
+      const rHash = u?.recoveryHash || t.recoveryHash;
+      const rSalt = u?.recoverySalt || t.recoverySalt;
+      if (!u || !rHash || !rSalt) continue;
+      const h = await hashPassword(code, rSalt);
+      if (h === rHash) {
+        matchedTenant = t;
+        matchedUser = u;
+        break;
+      }
+    }
+    if (!matchedTenant || !matchedUser) {
+      recordLoginAttempt('recovery', false, 5, 5);
+      return { ok: false, error: 'Tên đăng nhập hoặc Mã khôi phục không đúng.' };
+    }
+    recordLoginAttempt('recovery', true);
+    matchedUser.salt = randomSalt();
+    matchedUser.passwordHash = await hashPassword(newPassword, matchedUser.salt);
+    const nextRecovery = generateRecoveryCode();
+    const nextRSalt = randomSalt();
+    const nextRHash = await hashPassword(nextRecovery, nextRSalt);
+    matchedTenant.recoverySalt = nextRSalt;
+    matchedTenant.recoveryHash = nextRHash;
+    matchedUser.recoverySalt = nextRSalt;
+    matchedUser.recoveryHash = nextRHash;
+    saveRegistry(reg);
+    syncTenantToCloud(matchedTenant);
+    return { ok: true, newRecoveryCode: nextRecovery };
+  }
+
+  async function regenerateRecoveryCode() {
+    const ctx = getCurrentContext();
+    if (!ctx || ctx.user.role !== 'owner') return { ok: false, error: 'Chỉ Chủ Salon mới được tạo mã khôi phục.' };
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === ctx.tenant.id);
+    const code = generateRecoveryCode();
+    const rSalt = randomSalt();
+    const rHash = await hashPassword(code, rSalt);
+    tenant.recoverySalt = rSalt;
+    tenant.recoveryHash = rHash;
+    const ownerU = (tenant.users || []).find((u) => u.id === ctx.user.id);
+    if (ownerU) {
+      ownerU.recoverySalt = rSalt;
+      ownerU.recoveryHash = rHash;
+    }
+    saveRegistry(reg);
+    syncTenantToCloud(tenant);
+    logAudit('Tạo mới Mã khôi phục mật khẩu');
+    return { ok: true, recoveryCode: code };
+  }
+
+  async function resetSubUserPassword(userId, newPassword) {
+    const ctx = getCurrentContext();
+    if (!ctx || ctx.user.role !== 'owner') return { ok: false, error: 'Chỉ Chủ Salon mới được cấp lại mật khẩu nhân viên.' };
+    if (String(newPassword || '').length < 4) return { ok: false, error: 'Mật khẩu mới phải từ 4 ký tự trở lên.' };
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === ctx.tenant.id);
+    const target = (tenant.users || []).find((u) => u.id === userId);
+    if (!target) return { ok: false, error: 'Không tìm thấy tài khoản.' };
+    target.salt = randomSalt();
+    target.passwordHash = await hashPassword(newPassword, target.salt);
+    saveRegistry(reg);
+    syncTenantToCloud(tenant);
+    logAudit(`Cấp lại mật khẩu cho "${target.displayName}"`);
+    return { ok: true };
   }
 
   async function addSubUser({ username, displayName, role, password, linkedStaffId = '' }) {
@@ -552,6 +703,12 @@
     isTenantExpired,
     hashPassword,
     randomSalt,
+    generateRecoveryCode,
+    checkLockoutMessage,
+    recordLoginAttempt,
+    resetOwnerPasswordWithRecovery,
+    regenerateRecoveryCode,
+    resetSubUserPassword,
     ensureDefaultTenant,
     getSession,
     getCurrentContext,
