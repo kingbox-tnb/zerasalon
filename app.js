@@ -4795,16 +4795,21 @@
     let selectedKey = 'month';
 
     openModal({
-      title: 'Gia hạn & Nâng cấp gói ZeraSalon (SePay VietQR)',
+      title: 'Gia hạn & Nâng cấp gói dịch vụ',
       wide: true,
-      bodyHTML: `<div class="empty-state">Đang tải cấu hình thanh toán SePay...</div>`,
+      bodyHTML: `<div class="empty-state">Đang tải thông tin thanh toán...</div>`,
       footerHTML: `<button class="btn btn-secondary" id="m-close-bill">Đóng</button>`,
       onOpen: async (body, footer) => {
         footer.querySelector('#m-close-bill').addEventListener('click', closeModal);
-        const sepayCfg = Cloud ? await Cloud.fetchSePayConfig() : { bankCode: 'MB', accountNo: '', accountName: '' };
+        let sepayCfg = { bankCode: 'MB', accountNo: '', accountName: '' };
         let history = [];
         try {
-          if (Cloud && Cloud.isEnabled()) history = await Cloud.fetchPaymentOrders(ctx.tenant.id);
+          if (Cloud && typeof Cloud.fetchSePayConfig === 'function') {
+            sepayCfg = await Cloud.fetchSePayConfig();
+          }
+          if (Cloud && Cloud.isEnabled() && typeof Cloud.fetchPaymentOrders === 'function') {
+            history = await Cloud.fetchPaymentOrders(ctx.tenant.id);
+          }
         } catch (_) {}
 
         function renderPlanPicker() {
@@ -4821,7 +4826,7 @@
             ${
               !sepayCfg.accountNo
                 ? `<div class="alert-inline error" style="margin-bottom:14px">
-                    Hệ thống chưa cấu hình số tài khoản ngân hàng SePay. Vui lòng liên hệ Quản trị viên để nhập tài khoản nhận tiền tại trang Super Admin → Thanh toán SePay.
+                    Hệ thống chưa cấu hình tài khoản ngân hàng nhận thanh toán. Vui lòng liên hệ quản trị viên để được hỗ trợ kích hoạt.
                   </div>`
                 : ''
             }
@@ -4833,7 +4838,7 @@
                   return `<div data-pick-plan="${p.key}" style="cursor:pointer;border:${active ? '2px solid var(--primary)' : '1px solid var(--border)'};background:${active ? '#f2fbf7' : 'var(--surface)'};border-radius:14px;padding:16px;position:relative;transition:all .15s">
                     ${p.badge ? `<span style="position:absolute;top:-10px;right:12px;background:${active ? 'var(--primary)' : '#e6f2ec'};color:${active ? '#fff' : 'var(--primary)'};font-size:11px;font-weight:700;padding:2px 10px;border-radius:999px">${esc(p.badge)}</span>` : ''}
                     <div style="font-weight:700;font-size:15px;margin-bottom:4px">${esc(p.name)}</div>
-                    <div style="font-size:24px;font-weight:800;color:var(--primary);margin:4px 0">${formatMoney(p.amount)}</div>
+                    <div style="font-size:24px;font-weight:800;color:var(--primary);margin:4px 0">${formatVND(p.amount)}</div>
                     <div class="text-small text-muted">${esc(p.sub)}</div>
                     <div class="text-small" style="margin-top:8px;color:var(--text)">✓ Cộng thêm <strong>+${p.days} ngày</strong> sử dụng</div>
                   </div>`;
@@ -4842,7 +4847,7 @@
             </div>
 
             <div style="display:flex;justify-content:flex-end;gap:10px;margin-bottom:18px">
-              <button class="btn btn-primary" id="btn-gen-sepay-qr" ${!sepayCfg.accountNo ? 'disabled' : ''}>Tạo mã QR thanh toán ngay</button>
+              <button class="btn btn-primary" id="btn-gen-sepay-qr" ${!sepayCfg.accountNo ? 'disabled' : ''}>Tạo mã QR thanh toán</button>
             </div>
 
             ${
@@ -4860,7 +4865,7 @@
                               return `<tr>
                                 <td><code>${esc(h.order_code)}</code></td>
                                 <td>${esc(h.plan_name)} (+${h.days} ngày)</td>
-                                <td class="text-right fw-600">${formatMoney(h.amount)}</td>
+                                <td class="text-right fw-600">${formatVND(h.amount)}</td>
                                 <td><span class="badge ${paid ? 'badge-completed' : 'badge-pending'}">${paid ? 'Đã thanh toán' : 'Chờ thanh toán'}</span></td>
                                 <td class="text-small text-muted">${h.created_at ? formatDateVN(h.created_at) : '—'}</td>
                               </tr>`;
@@ -4888,7 +4893,7 @@
               const orderCode = 'ZERA' + String(Math.floor(100000 + Math.random() * 900000));
               const orderId = 'ord_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
               genBtn.disabled = true;
-              genBtn.textContent = 'Đang tạo đơn SePay...';
+              genBtn.textContent = 'Đang tạo mã thanh toán...';
               try {
                 await Cloud.createPaymentOrder({
                   id: orderId,
@@ -4904,7 +4909,7 @@
                 renderQRStep(plan, orderCode);
               } catch (err) {
                 genBtn.disabled = false;
-                genBtn.textContent = 'Tạo mã QR thanh toán ngay';
+                genBtn.textContent = 'Tạo mã QR thanh toán';
                 showToast(`Lỗi tạo đơn thanh toán: ${err.message}`, 'error');
               }
             });
@@ -4922,15 +4927,15 @@
           body.innerHTML = `
             <div style="display:grid;grid-template-columns:minmax(220px,260px) 1fr;gap:20px;align-items:start">
               <div style="background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px;text-align:center">
-                <img src="${qrUrl}" alt="Mã VietQR SePay" style="width:100%;max-width:230px;border-radius:10px;display:block;margin:0 auto 10px" />
-                <div class="text-small text-muted">Mở App Ngân hàng bất kỳ và quét mã VietQR</div>
+                <img src="${qrUrl}" alt="Mã QR chuyển khoản" style="width:100%;max-width:230px;border-radius:10px;display:block;margin:0 auto 10px" />
+                <div class="text-small text-muted">Mở ứng dụng ngân hàng bất kỳ và quét mã QR</div>
               </div>
 
               <div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap">
                   <div>
                     <div style="font-weight:700;font-size:16px">${esc(plan.name)} (+${plan.days} ngày)</div>
-                    <div class="text-small text-muted">Tự động kích hoạt ngay khi tiền về tài khoản (SePay 24/7)</div>
+                    <div class="text-small text-muted">Tự động kích hoạt ngay sau khi chuyển khoản thành công</div>
                   </div>
                   <span class="badge badge-pending" id="sepay-poll-status">Đang chờ thanh toán...</span>
                 </div>
@@ -4944,7 +4949,7 @@
                     <span class="text-muted">Số tài khoản:</span>
                     <div style="display:flex;align-items:center;gap:6px">
                       <strong>${esc(sepayCfg.accountNo)}</strong>
-                      <button type="button" class="btn btn-secondary btn-xs" data-copy-txt="${esc(sepayCfg.accountNo)}">Copy</button>
+                      <button type="button" class="btn btn-secondary btn-xs" data-copy-txt="${esc(sepayCfg.accountNo)}">Sao chép</button>
                     </div>
                   </div>
                   ${
@@ -4957,13 +4962,13 @@
                   }
                   <div style="display:flex;justify-content:space-between;gap:8px">
                     <span class="text-muted">Số tiền chính xác:</span>
-                    <strong style="color:var(--primary);font-size:16px">${formatMoney(plan.amount)}</strong>
+                    <strong style="color:var(--primary);font-size:16px">${formatVND(plan.amount)}</strong>
                   </div>
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px dashed var(--border)">
-                    <span class="text-muted">Nội dung CK (bắt buộc):</span>
+                    <span class="text-muted">Nội dung chuyển khoản:</span>
                     <div style="display:flex;align-items:center;gap:6px">
                       <code style="font-size:15px;font-weight:800;color:#b45309;background:#fef3c7;padding:3px 8px;border-radius:6px">${esc(orderCode)}</code>
-                      <button type="button" class="btn btn-secondary btn-xs" data-copy-txt="${esc(orderCode)}">Copy</button>
+                      <button type="button" class="btn btn-secondary btn-xs" data-copy-txt="${esc(orderCode)}">Sao chép</button>
                     </div>
                   </div>
                 </div>
@@ -4996,7 +5001,6 @@
               const ord = await Cloud.fetchPaymentOrderByCode(orderCode);
               if (ord && ord.status === 'paid') {
                 clearPaymentPoll();
-                // Tải lại thông tin tenant mới nhất từ Cloud về local
                 const freshTenant = await Cloud.fetchTenantByCode(ctx.tenant.salonCode);
                 if (freshTenant) {
                   const reg = Sec.loadRegistry();
@@ -5011,13 +5015,13 @@
                     <div style="width:62px;height:62px;border-radius:50%;background:#e6f6ee;color:var(--primary);display:grid;place-items:center;font-size:30px;margin:0 auto 14px">✓</div>
                     <h3 style="margin-bottom:6px;color:var(--primary)">Thanh toán thành công!</h3>
                     <p class="text-muted" style="margin-bottom:14px">
-                      Đơn <code>${esc(orderCode)}</code> (${formatMoney(plan.amount)}) đã được xác nhận tự động qua SePay.
+                      Đơn <code>${esc(orderCode)}</code> (${formatVND(plan.amount)}) đã được xác nhận tự động.
                     </p>
                     <div class="alert-inline info" style="max-width:420px;margin:0 auto 18px">
                       Gói dịch vụ: <strong>${esc(plan.name)}</strong><br/>
                       Hạn sử dụng mới: <strong style="color:var(--primary)">${newExp}</strong>
                     </div>
-                    <button type="button" class="btn btn-primary" id="btn-sepay-done">Tiếp tục sử dụng ZeraSalon</button>
+                    <button type="button" class="btn btn-primary" id="btn-sepay-done">Tiếp tục sử dụng</button>
                   </div>
                 `;
                 body.querySelector('#btn-sepay-done').addEventListener('click', closeModal);
