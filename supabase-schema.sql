@@ -46,3 +46,30 @@ create policy "zera_salon_states_all" on public.zera_salon_states
 grant usage on schema public to anon, authenticated;
 grant all on table public.zera_tenants to anon, authenticated;
 grant all on table public.zera_salon_states to anon, authenticated;
+
+-- 4. Bảng đơn thanh toán gia hạn gói (đồng bộ tự động với SePay)
+create table if not exists public.zera_payment_orders (
+  id text primary key,
+  order_code text unique not null,
+  tenant_id text not null references public.zera_tenants(id) on delete cascade,
+  salon_code text not null,
+  salon_name text not null,
+  plan_key text not null,
+  plan_name text not null,
+  days integer not null default 30,
+  amount integer not null,
+  status text not null default 'pending', -- 'pending' | 'paid' | 'cancelled'
+  sepay_tx_id text default '',
+  paid_at timestamptz,
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_zera_orders_code on public.zera_payment_orders (order_code);
+create index if not exists idx_zera_orders_tenant on public.zera_payment_orders (tenant_id);
+
+alter table public.zera_payment_orders enable row level security;
+drop policy if exists "zera_orders_all" on public.zera_payment_orders;
+create policy "zera_orders_all" on public.zera_payment_orders
+  for all using (true) with check (true);
+
+grant all on table public.zera_payment_orders to anon, authenticated;

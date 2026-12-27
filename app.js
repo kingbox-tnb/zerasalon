@@ -631,7 +631,16 @@
     if (typeof onOpen === 'function') onOpen(modalBody, modalFooter);
   }
 
+  let paymentPollTimer = null;
+  function clearPaymentPoll() {
+    if (paymentPollTimer) {
+      clearInterval(paymentPollTimer);
+      paymentPollTimer = null;
+    }
+  }
+
   function closeModal() {
+    clearPaymentPoll();
     modalRoot.classList.add('hidden');
     modalBody.innerHTML = '';
     modalFooter.innerHTML = '';
@@ -717,6 +726,8 @@
   });
   document.getElementById('quick-new-appointment').addEventListener('click', () => openAppointmentModal());
   document.getElementById('quick-new-pos').addEventListener('click', () => navigate('pos'));
+  const billingBtn = document.getElementById('btn-open-billing');
+  if (billingBtn) billingBtn.addEventListener('click', openUpgradePaymentModal);
   document.getElementById('btn-open-security').addEventListener('click', openSecurityModal);
   document.getElementById('btn-open-settings').addEventListener('click', () => {
     if (Sec && !Sec.hasPermission('manage_settings')) {
@@ -4764,6 +4775,268 @@
           closeModal();
           showToast('Đã lưu cài đặt salon');
         });
+      },
+    });
+  }
+
+  // ===== THANH TOÁN GIA HẠN THẬT QUA SEPAY VIETQR =====
+  async function openUpgradePaymentModal() {
+    const ctx = Sec?.getCurrentContext();
+    if (!ctx) {
+      showToast('Vui lòng đăng nhập tài khoản Salon trước', 'error');
+      return;
+    }
+    const Cloud = window.ZeraCloud;
+    const plans = window.ZERA_PLANS || [
+      { key: 'month', name: 'Gói Tháng', days: 30, amount: 99000, sub: '99.000 đ / 30 ngày', badge: 'Phổ biến' },
+      { key: '6m', name: 'Gói 6 Tháng', days: 180, amount: 549000, sub: 'Tiết kiệm 45.000 đ', badge: 'Tiết kiệm' },
+      { key: 'year', name: 'Gói Trọn Năm', days: 365, amount: 990000, sub: 'Tặng 2 tháng (tiết kiệm 198k)', badge: 'Tốt nhất' },
+    ];
+    let selectedKey = 'month';
+
+    openModal({
+      title: 'Gia hạn & Nâng cấp gói ZeraSalon (SePay VietQR)',
+      wide: true,
+      bodyHTML: `<div class="empty-state">Đang tải cấu hình thanh toán SePay...</div>`,
+      footerHTML: `<button class="btn btn-secondary" id="m-close-bill">Đóng</button>`,
+      onOpen: async (body, footer) => {
+        footer.querySelector('#m-close-bill').addEventListener('click', closeModal);
+        const sepayCfg = Cloud ? await Cloud.fetchSePayConfig() : { bankCode: 'MB', accountNo: '', accountName: '' };
+        let history = [];
+        try {
+          if (Cloud && Cloud.isEnabled()) history = await Cloud.fetchPaymentOrders(ctx.tenant.id);
+        } catch (_) {}
+
+        function renderPlanPicker() {
+          clearPaymentPoll();
+          const expLabel = ctx.tenant.expiresAt ? formatDateVN(ctx.tenant.expiresAt) : 'Không giới hạn';
+          body.innerHTML = `
+            <div class="alert-inline info" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+              <div>
+                <strong>${esc(ctx.tenant.salonName)}</strong> (<code>#${esc(ctx.tenant.salonCode)}</code>) · Gói hiện tại: <strong>${esc(ctx.tenant.plan || 'Dùng thử 14 ngày')}</strong>
+              </div>
+              <div>Hạn sử dụng: <strong style="color:var(--primary)">${expLabel}</strong></div>
+            </div>
+
+            ${
+              !sepayCfg.accountNo
+                ? `<div class="alert-inline error" style="margin-bottom:14px">
+                    Hệ thống chưa cấu hình số tài khoản ngân hàng SePay. Vui lòng liên hệ Quản trị viên để nhập tài khoản nhận tiền tại trang Super Admin → Thanh toán SePay.
+                  </div>`
+                : ''
+            }
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px">
+              ${plans
+                .map((p) => {
+                  const active = p.key === selectedKey;
+                  return `<div data-pick-plan="${p.key}" style="cursor:pointer;border:${active ? '2px solid var(--primary)' : '1px solid var(--border)'};background:${active ? '#f2fbf7' : 'var(--surface)'};border-radius:14px;padding:16px;position:relative;transition:all .15s">
+                    ${p.badge ? `<span style="position:absolute;top:-10px;right:12px;background:${active ? 'var(--primary)' : '#e6f2ec'};color:${active ? '#fff' : 'var(--primary)'};font-size:11px;font-weight:700;padding:2px 10px;border-radius:999px">${esc(p.badge)}</span>` : ''}
+                    <div style="font-weight:700;font-size:15px;margin-bottom:4px">${esc(p.name)}</div>
+                    <div style="font-size:24px;font-weight:800;color:var(--primary);margin:4px 0">${formatMoney(p.amount)}</div>
+                    <div class="text-small text-muted">${esc(p.sub)}</div>
+                    <div class="text-small" style="margin-top:8px;color:var(--text)">✓ Cộng thêm <strong>+${p.days} ngày</strong> sử dụng</div>
+                  </div>`;
+                })
+                .join('')}
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-bottom:18px">
+              <button class="btn btn-primary" id="btn-gen-sepay-qr" ${!sepayCfg.accountNo ? 'disabled' : ''}>Tạo mã QR thanh toán ngay</button>
+            </div>
+
+            ${
+              history.length
+                ? `<div style="border-top:1px solid var(--border);padding-top:14px">
+                    <div style="font-weight:700;font-size:13.5px;margin-bottom:8px">Lịch sử giao dịch gia hạn gần đây</div>
+                    <div class="table-wrap">
+                      <table class="table">
+                        <thead><tr><th>Mã đơn</th><th>Gói</th><th class="text-right">Số tiền</th><th>Trạng thái</th><th>Thời gian</th></tr></thead>
+                        <tbody>
+                          ${history
+                            .slice(0, 6)
+                            .map((h) => {
+                              const paid = h.status === 'paid';
+                              return `<tr>
+                                <td><code>${esc(h.order_code)}</code></td>
+                                <td>${esc(h.plan_name)} (+${h.days} ngày)</td>
+                                <td class="text-right fw-600">${formatMoney(h.amount)}</td>
+                                <td><span class="badge ${paid ? 'badge-completed' : 'badge-pending'}">${paid ? 'Đã thanh toán' : 'Chờ thanh toán'}</span></td>
+                                <td class="text-small text-muted">${h.created_at ? formatDateVN(h.created_at) : '—'}</td>
+                              </tr>`;
+                            })
+                            .join('')}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>`
+                : ''
+            }
+          `;
+
+          body.querySelectorAll('[data-pick-plan]').forEach((card) => {
+            card.addEventListener('click', () => {
+              selectedKey = card.dataset.pickPlan;
+              renderPlanPicker();
+            });
+          });
+
+          const genBtn = body.querySelector('#btn-gen-sepay-qr');
+          if (genBtn) {
+            genBtn.addEventListener('click', async () => {
+              const plan = plans.find((p) => p.key === selectedKey) || plans[0];
+              const orderCode = 'ZERA' + String(Math.floor(100000 + Math.random() * 900000));
+              const orderId = 'ord_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+              genBtn.disabled = true;
+              genBtn.textContent = 'Đang tạo đơn SePay...';
+              try {
+                await Cloud.createPaymentOrder({
+                  id: orderId,
+                  orderCode,
+                  tenantId: ctx.tenant.id,
+                  salonCode: ctx.tenant.salonCode,
+                  salonName: ctx.tenant.salonName,
+                  planKey: plan.key,
+                  planName: plan.name,
+                  days: plan.days,
+                  amount: plan.amount,
+                });
+                renderQRStep(plan, orderCode);
+              } catch (err) {
+                genBtn.disabled = false;
+                genBtn.textContent = 'Tạo mã QR thanh toán ngay';
+                showToast(`Lỗi tạo đơn thanh toán: ${err.message}`, 'error');
+              }
+            });
+          }
+        }
+
+        function renderQRStep(plan, orderCode) {
+          const qrUrl = Cloud.buildSePayQRUrl({
+            bankCode: sepayCfg.bankCode,
+            accountNo: sepayCfg.accountNo,
+            amount: plan.amount,
+            orderCode,
+          });
+
+          body.innerHTML = `
+            <div style="display:grid;grid-template-columns:minmax(220px,260px) 1fr;gap:20px;align-items:start">
+              <div style="background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px;text-align:center">
+                <img src="${qrUrl}" alt="Mã VietQR SePay" style="width:100%;max-width:230px;border-radius:10px;display:block;margin:0 auto 10px" />
+                <div class="text-small text-muted">Mở App Ngân hàng bất kỳ và quét mã VietQR</div>
+              </div>
+
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap">
+                  <div>
+                    <div style="font-weight:700;font-size:16px">${esc(plan.name)} (+${plan.days} ngày)</div>
+                    <div class="text-small text-muted">Tự động kích hoạt ngay khi tiền về tài khoản (SePay 24/7)</div>
+                  </div>
+                  <span class="badge badge-pending" id="sepay-poll-status">Đang chờ thanh toán...</span>
+                </div>
+
+                <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;font-size:13.5px">
+                  <div style="display:flex;justify-content:space-between;gap:8px">
+                    <span class="text-muted">Ngân hàng:</span>
+                    <strong>${esc(sepayCfg.bankCode)}</strong>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                    <span class="text-muted">Số tài khoản:</span>
+                    <div style="display:flex;align-items:center;gap:6px">
+                      <strong>${esc(sepayCfg.accountNo)}</strong>
+                      <button type="button" class="btn btn-secondary btn-xs" data-copy-txt="${esc(sepayCfg.accountNo)}">Copy</button>
+                    </div>
+                  </div>
+                  ${
+                    sepayCfg.accountName
+                      ? `<div style="display:flex;justify-content:space-between;gap:8px">
+                          <span class="text-muted">Chủ tài khoản:</span>
+                          <strong>${esc(sepayCfg.accountName)}</strong>
+                        </div>`
+                      : ''
+                  }
+                  <div style="display:flex;justify-content:space-between;gap:8px">
+                    <span class="text-muted">Số tiền chính xác:</span>
+                    <strong style="color:var(--primary);font-size:16px">${formatMoney(plan.amount)}</strong>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px dashed var(--border)">
+                    <span class="text-muted">Nội dung CK (bắt buộc):</span>
+                    <div style="display:flex;align-items:center;gap:6px">
+                      <code style="font-size:15px;font-weight:800;color:#b45309;background:#fef3c7;padding:3px 8px;border-radius:6px">${esc(orderCode)}</code>
+                      <button type="button" class="btn btn-secondary btn-xs" data-copy-txt="${esc(orderCode)}">Copy</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="alert-inline info" style="margin-top:12px">
+                  Giữ nguyên <strong>số tiền</strong> và <strong>nội dung chuyển khoản <code>${esc(orderCode)}</code></strong>. Hệ thống tự động kiểm tra giao dịch mỗi 4 giây và cộng hạn sử dụng ngay lập tức.
+                </div>
+
+                <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-check-sepay-now">Tôi đã chuyển khoản — Kiểm tra ngay</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-back-plans">← Chọn gói khác</button>
+                </div>
+              </div>
+            </div>
+          `;
+
+          body.querySelectorAll('[data-copy-txt]').forEach((b) => {
+            b.addEventListener('click', async () => {
+              try {
+                await navigator.clipboard.writeText(b.dataset.copyTxt);
+                showToast(`Đã sao chép: ${b.dataset.copyTxt}`);
+              } catch (_) {}
+            });
+          });
+
+          body.querySelector('#btn-back-plans').addEventListener('click', renderPlanPicker);
+
+          async function checkOrderPaid(manual = false) {
+            try {
+              const ord = await Cloud.fetchPaymentOrderByCode(orderCode);
+              if (ord && ord.status === 'paid') {
+                clearPaymentPoll();
+                // Tải lại thông tin tenant mới nhất từ Cloud về local
+                const freshTenant = await Cloud.fetchTenantByCode(ctx.tenant.salonCode);
+                if (freshTenant) {
+                  const reg = Sec.loadRegistry();
+                  const idx = reg.tenants.findIndex((t) => t.id === freshTenant.id);
+                  if (idx >= 0) reg.tenants[idx] = freshTenant;
+                  else reg.tenants.push(freshTenant);
+                  Sec.saveRegistry(reg);
+                }
+                const newExp = freshTenant?.expiresAt ? formatDateVN(freshTenant.expiresAt) : 'Đã gia hạn';
+                body.innerHTML = `
+                  <div style="text-align:center;padding:28px 16px">
+                    <div style="width:62px;height:62px;border-radius:50%;background:#e6f6ee;color:var(--primary);display:grid;place-items:center;font-size:30px;margin:0 auto 14px">✓</div>
+                    <h3 style="margin-bottom:6px;color:var(--primary)">Thanh toán thành công!</h3>
+                    <p class="text-muted" style="margin-bottom:14px">
+                      Đơn <code>${esc(orderCode)}</code> (${formatMoney(plan.amount)}) đã được xác nhận tự động qua SePay.
+                    </p>
+                    <div class="alert-inline info" style="max-width:420px;margin:0 auto 18px">
+                      Gói dịch vụ: <strong>${esc(plan.name)}</strong><br/>
+                      Hạn sử dụng mới: <strong style="color:var(--primary)">${newExp}</strong>
+                    </div>
+                    <button type="button" class="btn btn-primary" id="btn-sepay-done">Tiếp tục sử dụng ZeraSalon</button>
+                  </div>
+                `;
+                body.querySelector('#btn-sepay-done').addEventListener('click', closeModal);
+                renderUserSessionBox();
+                showToast(`Gia hạn ${plan.name} thành công!`);
+                return true;
+              } else if (manual) {
+                showToast('Chưa nhận được tín hiệu chuyển khoản từ ngân hàng. Vui lòng đợi 5–10 giây rồi thử lại.', 'error');
+              }
+            } catch (_) {}
+            return false;
+          }
+
+          body.querySelector('#btn-check-sepay-now').addEventListener('click', () => checkOrderPaid(true));
+          clearPaymentPoll();
+          paymentPollTimer = setInterval(() => checkOrderPaid(false), 4000);
+        }
+
+        renderPlanPicker();
       },
     });
   }

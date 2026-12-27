@@ -3,12 +3,28 @@
   'use strict';
 
   const CLOUD_CFG_KEY = 'zerasalon_supabase_cfg_v1';
+  const SEPAY_CFG_KEY = 'zerasalon_sepay_cfg_v1';
+  const SEPAY_CLOUD_ID = '__zera_sepay_config__';
 
-  // Điền sẵn thông tin dự án Supabase của bạn tại đây trước khi đẩy lên Vercel
-  // (Hoặc nhập trực tiếp trong trang superadmin.html -> Cấu hình Supabase Cloud)
+  // Bảng giá chính thức ZeraSalon (99.000 đ/tháng)
+  window.ZERA_PLANS = [
+    { key: 'month', name: 'Gói 1 Tháng', days: 30, price: 99000, badge: 'Phổ biến', desc: 'Đầy đủ tính năng · 99.000 đ/tháng' },
+    { key: '6m', name: 'Gói 6 Tháng', days: 180, price: 549000, badge: 'Tiết kiệm 8%', desc: 'Chỉ ~91.500 đ/tháng · Tặng ưu tiên hỗ trợ' },
+    { key: 'year', name: 'Gói 1 Năm', days: 365, price: 990000, badge: 'Tặng 2 tháng', desc: 'Chỉ ~82.500 đ/tháng · Tiết kiệm 198.000 đ' },
+  ];
+
+  // Điền sẵn thông tin dự án Supabase & SePay của bạn tại đây
   const DEFAULT_CONFIG = {
     url: 'https://ufvsmunxwxawmogeajje.supabase.co',
     anonKey: 'sb_publishable_NdXFaLYtSumrce6FVbfZwQ_8mm7busK',
+  };
+
+  // Cấu hình mặc định tài khoản ngân hàng nhận tiền SePay (có thể sửa trực tiếp trong Super Admin -> Thanh toán SePay)
+  const DEFAULT_SEPAY = {
+    bankCode: 'MB',       // Mã ngân hàng chuẩn VietQR/SePay: MB, VCB, ACB, TCB, BIDV, VPB, TPB...
+    accountNo: '',        // Số tài khoản nhận tiền đã liên kết SePay
+    accountName: 'ZERA SALON',
+    webhookSecret: '',    // API Key Webhook trong SePay (tùy chọn tăng bảo mật)
   };
 
   function getConfig() {
@@ -165,6 +181,109 @@
     });
   }
 
+  // ===== SePay Config & Payment Orders (Đồng bộ toàn hệ thống qua Supabase) =====
+  function getLocalSePayConfig() {
+    try {
+      const raw = localStorage.getItem(SEPAY_CFG_KEY);
+      if (raw) return { ...DEFAULT_SEPAY, ...JSON.parse(raw) };
+    } catch (_) {}
+    return { ...DEFAULT_SEPAY };
+  }
+
+  async function fetchSePayConfig() {
+    if (isEnabled()) {
+      try {
+        const rec = await fetchTenantByCode(SEPAY_CLOUD_ID);
+        if (rec && Array.isArray(rec.users) && rec.users[0]?.accountNo !== undefined) {
+          const merged = { ...DEFAULT_SEPAY, ...rec.users[0] };
+          localStorage.setItem(SEPAY_CFG_KEY, JSON.stringify(merged));
+          return merged;
+        }
+      } catch (_) {}
+    }
+    return getLocalSePayConfig();
+  }
+
+  async function saveSePayConfig(cfg) {
+    const clean = {
+      bankCode: String(cfg.bankCode || 'MB').trim().toUpperCase(),
+      accountNo: String(cfg.accountNo || '').trim().replace(/\s+/g, ''),
+      accountName: String(cfg.accountName || '').trim().toUpperCase(),
+      webhookSecret: String(cfg.webhookSecret || '').trim(),
+    };
+    localStorage.setItem(SEPAY_CFG_KEY, JSON.stringify(clean));
+    if (isEnabled()) {
+      await upsertTenant({
+        id: SEPAY_CLOUD_ID,
+        salonCode: SEPAY_CLOUD_ID,
+        salonName: '__SYSTEM_SEPAY__',
+        ownerName: 'system',
+        phone: '',
+        plan: 'system',
+        status: 'locked',
+        expiresAt: '',
+        autoLockMinutes: 0,
+        users: [clean],
+        auditLogs: [],
+      });
+    }
+    return clean;
+  }
+
+  function buildSePayQRUrl({ bankCode, accountNo, amount, orderCode }) {
+    const acc = encodeURIComponent(accountNo || '');
+    const bank = encodeURIComponent(bankCode || 'MB');
+    const amt = Math.max(0, Math.round(Number(amount) || 0));
+    const des = encodeURIComponent(orderCode || '');
+    return `https://qr.sepay.vn/img?acc=${acc}&bank=${bank}&amount=${amt}&des=${des}&template=compact`;
+  }
+
+  async function createPaymentOrder(order) {
+    if (!isEnabled()) throw new Error('Chưa kết nối Supabase Cloud');
+    await request('zera_payment_orders', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        id: order.id,
+        order_code: order.orderCode,
+        tenant_id: order.tenantId,
+        salon_code: order.salonCode,
+        salon_name: order.salonName,
+        plan_key: order.planKey,
+        plan_name: order.planName,
+        days: order.days,
+        amount: order.amount,
+        status: 'pending',
+      }),
+    });
+  }
+
+  async function fetchPaymentOrders(tenantId = '') {
+    if (!isEnabled()) return [];
+    const filter = tenantId ? `tenant_id=eq.${encodeURIComponent(tenantId)}&` : '';
+    const rows = await request(`zera_payment_orders?${filter}select=*&order=created_at.desc&limit=100`);
+    return rows || [];
+  }
+
+  async function fetchPaymentOrderByCode(orderCode) {
+    if (!isEnabled()) return null;
+    const rows = await request(`zera_payment_orders?order_code=eq.${encodeURIComponent(orderCode)}&select=*&limit=1`);
+    return rows && rows[0] ? rows[0] : null;
+  }
+
+  async function markPaymentOrderPaid(orderId, sepayTxId = 'MANUAL') {
+    if (!isEnabled()) return;
+    await request(`zera_payment_orders?id=eq.${encodeURIComponent(orderId)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        status: 'paid',
+        sepay_tx_id: String(sepayTxId || 'MANUAL'),
+        paid_at: new Date().toISOString(),
+      }),
+    });
+  }
+
   window.ZeraCloud = {
     getConfig,
     saveConfig,
@@ -177,5 +296,14 @@
     fetchSalonState,
     saveSalonStateDebounced,
     saveSalonStateNow,
+    getLocalSePayConfig,
+    fetchSePayConfig,
+    saveSePayConfig,
+    buildSePayQRUrl,
+    createPaymentOrder,
+    fetchPaymentOrders,
+    fetchPaymentOrderByCode,
+    markPaymentOrderPaid,
+    SEPAY_CLOUD_ID,
   };
 })();

@@ -369,7 +369,7 @@
 
     const candidates = (code
       ? reg.tenants.filter((t) => t.salonCode.toLowerCase() === code)
-      : reg.tenants).filter((t) => t.id !== '__zera_master_auth__');
+      : reg.tenants).filter((t) => t.id !== '__zera_master_auth__' && t.id !== '__zera_sepay_config__');
 
     let matchedTenant = null;
     let matchedUser = null;
