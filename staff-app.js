@@ -110,14 +110,11 @@
     if (!entry) return 0;
     if (typeof entry.commissionAmount === 'number') return entry.commissionAmount;
     const rate = Number(st?.commission) || 0;
-    const sharePct = Number(entry.sharePct) || 100;
-    return Math.round((((inv.total || 0) * sharePct) / 100) * rate / 100);
+    return Math.round(((inv.total || 0) * rate) / 100);
   }
 
   function getStaffRevenueFromInvoice(inv, staffId) {
-    const entry = getStaffSplitEntry(inv, staffId);
-    if (!entry) return 0;
-    return Math.round(((inv.total || 0) * (Number(entry.sharePct) || 100)) / 100);
+    return isStaffInInvoice(inv, staffId) ? (Number(inv.total) || 0) : 0;
   }
 
   // Phân bổ hoa hồng chính xác từng đồng cho từng dịch vụ/sản phẩm (tổng luôn khớp 100% với hoa hồng hóa đơn)
@@ -505,7 +502,7 @@
                                       <span class="text-small text-muted"> · ${esc(inv.time || '')} · Khách: <strong>${esc(inv.customerName)}</strong></span>
                                     </div>
                                     <div class="text-small">
-                                      ${sharePct < 100 ? `<span class="badge no-dot badge-confirmed" style="margin-right:4px">Đồng thực hiện ${sharePct}%</span>` : ''}
+                                      ${Array.isArray(inv.staffSplits) && inv.staffSplits.length > 1 ? `<span class="badge no-dot badge-confirmed" style="margin-right:4px">Cùng thực hiện (${inv.staffSplits.length} NV)</span>` : ''}
                                       <span class="badge no-dot badge-regular">Hoa hồng ${splitEntry?.commissionRate ?? staffProfile.commission}%</span>
                                       <strong style="color:var(--primary);margin-left:6px">+ ${formatVND(invComm)}</strong>
                                     </div>

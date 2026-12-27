@@ -1444,17 +1444,14 @@
     };
 
     const getStaffRevenueFromInvoice = (inv, staffId) => {
-      const found = getInvoiceStaffSplits(inv).find((sp) => sp.staffId === staffId);
-      if (!found) return 0;
-      return Math.round(((inv.total || 0) * (Number(found.sharePct) || 0)) / 100);
+      return isStaffInInvoice(inv, staffId) ? (Number(inv.total) || 0) : 0;
     };
 
     const formatInvoiceStaffNames = (inv) => {
       const splits = getInvoiceStaffSplits(inv);
       if (splits.length === 0) return '—';
-      if (splits.length === 1) return getStaffById(splits[0].staffId)?.name || splits[0].staffName || '—';
       return splits
-        .map((sp) => `${getStaffById(sp.staffId)?.name || sp.staffName || '—'} (${sp.sharePct}%)`)
+        .map((sp) => getStaffById(sp.staffId)?.name || sp.staffName || '—')
         .join(', ');
     };
 
@@ -1525,16 +1522,13 @@
     activeDraft.staffSplits = ui.posStaffSplits;
     const selectedStaff = getStaffById(ui.posStaffId);
 
-    // Kiểm tra hợp lệ tỷ lệ chia nhiều nhân viên
-    const totalSharePct = ui.posStaffSplits.reduce((s, sp) => s + (Number(sp.sharePct) || 0), 0);
+    // Kiểm tra hợp lệ danh sách nhân viên thực hiện
     const uniqueStaffIds = new Set(ui.posStaffSplits.map((sp) => sp.staffId));
     let staffSplitError = '';
     if (ui.posStaffSplits.length === 0) {
       staffSplitError = 'Vui lòng thêm nhân viên trước khi thanh toán.';
     } else if (uniqueStaffIds.size !== ui.posStaffSplits.length) {
       staffSplitError = 'Không được chọn trùng cùng 1 nhân viên trên cùng hóa đơn.';
-    } else if (Math.round(totalSharePct) !== 100) {
-      staffSplitError = `Tổng tỷ lệ chia công việc hiện là ${totalSharePct}% (cần đúng 100%).`;
     }
     const today = todayISO();
     const cardDiscountPct = Number(selectedCust?.cardDiscount) || 0;
@@ -1584,21 +1578,19 @@
     const discountAmount = Math.min(subtotal, sessionDiscountAmount + cardDiscountAmount + manualDiscountAmount);
     const total = Math.max(0, subtotal - discountAmount);
 
-    // Tự động tính hoa hồng chuẩn cho từng nhân viên cùng làm (1, 2, hoặc 3+ nhân viên)
+    // Tự động tính hoa hồng theo % hoa hồng đã cài sẵn của từng nhân viên trên hóa đơn
     const sessionActualBase = usedSessionEntries.reduce((s, u) => s + (u.actualPerSession || 0), 0);
     const commBaseAmount = usedSessionEntries.length > 0 ? afterSessions + sessionActualBase : subtotal;
     const autoCommMode = usedSessionEntries.length > 0 ? 'card_actual' : 'subtotal';
     const computedStaffSplits = ui.posStaffSplits.map((sp) => {
       const st = getStaffById(sp.staffId);
-      const pct = Math.max(0, Number(sp.sharePct) || 0);
-      const partBase = Math.round((commBaseAmount * pct) / 100);
       const rate = Number(st?.commission) || 0;
-      const comm = Math.round((partBase * rate) / 100);
+      const comm = Math.round((commBaseAmount * rate) / 100);
       return {
         staffId: sp.staffId,
         staffName: st?.name || '—',
-        sharePct: pct,
-        baseAmount: partBase,
+        sharePct: 100,
+        baseAmount: commBaseAmount,
         commissionRate: rate,
         commissionAmount: comm,
       };
@@ -1757,9 +1749,7 @@
                             </select>
                             ${
                               ui.posStaffSplits.length > 1
-                                ? `<input type="number" min="1" max="100" class="input" data-split-pct="${idx}" value="${sp.sharePct}" style="width:68px;padding:0 8px;text-align:center" title="Tỷ lệ % công việc" />
-                                   <span class="text-small text-muted">%</span>
-                                   <button type="button" class="btn btn-danger-soft btn-xs" data-split-rm="${idx}" style="height:34px;padding:0 8px" title="Bỏ nhân viên này">✕</button>`
+                                ? `<button type="button" class="btn btn-danger-soft btn-xs" data-split-rm="${idx}" style="height:34px;padding:0 9px" title="Bỏ nhân viên này">✕</button>`
                                 : ''
                             }
                           </div>`
@@ -1769,10 +1759,7 @@
                 }
                 ${
                   staffSplitError
-                    ? `<div class="alert-inline error" style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;gap:8px">
-                        <span>${esc(staffSplitError)}</span>
-                        ${ui.posStaffSplits.length > 1 && Math.round(totalSharePct) !== 100 ? `<button type="button" class="btn btn-secondary btn-xs" id="pos-split-equal">Chia đều</button>` : ''}
-                      </div>`
+                    ? `<div class="alert-inline error" style="margin-top:6px">${esc(staffSplitError)}</div>`
                     : ''
                 }
               </div>
@@ -2149,8 +2136,7 @@
           showToast('Đã chọn hết tất cả nhân viên hiện có', 'error');
           return;
         }
-        ui.posStaffSplits.push({ staffId: nextStaff.id, sharePct: 0 });
-        distributeEqualShares(ui.posStaffSplits);
+        ui.posStaffSplits.push({ staffId: nextStaff.id, sharePct: 100 });
         syncUIToDraft();
         renderPOS(el);
       });
@@ -2166,35 +2152,16 @@
         }
       })
     );
-    el.querySelectorAll('[data-split-pct]').forEach((inp) =>
-      inp.addEventListener('change', (e) => {
-        const idx = Number(inp.dataset.splitPct);
-        if (ui.posStaffSplits[idx]) {
-          ui.posStaffSplits[idx].sharePct = Math.min(100, Math.max(0, Math.round(Number(e.target.value) || 0)));
-          syncUIToDraft();
-          renderPOS(el);
-        }
-      })
-    );
     el.querySelectorAll('[data-split-rm]').forEach((btn) =>
       btn.addEventListener('click', () => {
         const idx = Number(btn.dataset.splitRm);
         if (ui.posStaffSplits.length <= 1) return;
         ui.posStaffSplits.splice(idx, 1);
-        distributeEqualShares(ui.posStaffSplits);
         ui.posStaffId = ui.posStaffSplits[0]?.staffId || '';
         syncUIToDraft();
         renderPOS(el);
       })
     );
-    const splitEqualBtn = el.querySelector('#pos-split-equal');
-    if (splitEqualBtn) {
-      splitEqualBtn.addEventListener('click', () => {
-        distributeEqualShares(ui.posStaffSplits);
-        syncUIToDraft();
-        renderPOS(el);
-      });
-    }
     el.querySelector('#pos-disc-type').addEventListener('change', (e) => {
       ui.posDiscountType = e.target.value;
       ui.posDiscountValue = 0;
