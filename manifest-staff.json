@@ -1,0 +1,20 @@
+{
+  "name": "ZeraSalon Nhân Viên — Lương & Hoa Hồng",
+  "short_name": "Zera Thợ",
+  "description": "Ứng dụng xem hoa hồng hàng ngày, bảng lương tháng và lịch hẹn dành riêng cho nhân viên Salon.",
+  "lang": "vi",
+  "start_url": "/nhanvien.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#10261d",
+  "theme_color": "#1b7f56",
+  "icons": [
+    {
+      "src": "logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

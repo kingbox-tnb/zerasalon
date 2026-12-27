@@ -284,7 +284,10 @@
             <div class="brand-mark" style="width:36px;height:36px"><img src="logo.svg" alt="ZeraSalon" class="brand-logo" /></div>
             <div><div class="fw-600">${esc(ctx.tenant.salonName)}</div><div class="text-small" style="color:#a9d4bf">${esc(ctx.user.displayName)}</div></div>
           </div>
+          <div style="display:flex;gap:6px;align-items:center">
+          <button class="btn btn-primary btn-sm" data-pwa-install style="padding:0 10px">Cài App</button>
           <button class="btn btn-secondary btn-sm" id="st-logout">Đăng xuất</button>
+        </div>
         </header>
         <main class="staff-main">
           <div class="card"><div class="card-body empty-state">
@@ -661,7 +664,10 @@
             <div style="font-size:12px;color:#9dcbb6">${esc(staffProfile.name)} · ${esc(roleLabel)}</div>
           </div>
         </div>
-        <button class="btn btn-secondary btn-sm" id="st-logout">Đăng xuất</button>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button class="btn btn-primary btn-sm" data-pwa-install style="padding:0 10px">Cài App</button>
+          <button class="btn btn-secondary btn-sm" id="st-logout">Đăng xuất</button>
+        </div>
       </header>
 
       <main class="staff-main">

@@ -709,14 +709,23 @@
     document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === view);
     });
+    document.querySelectorAll('.mnav-item[data-mview]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mview === view);
+    });
     document.getElementById('page-title').textContent = VIEW_META[view].title;
     document.getElementById('page-subtitle').textContent = VIEW_META[view].subtitle;
     renderCurrentView();
+    window.scrollTo(0, 0);
   }
 
   document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => navigate(btn.dataset.view));
   });
+  document.querySelectorAll('.mnav-item[data-mview]').forEach((btn) => {
+    btn.addEventListener('click', () => navigate(btn.dataset.mview));
+  });
+  const mnavMore = document.getElementById('mobile-nav-more');
+  if (mnavMore) mnavMore.addEventListener('click', () => toggleSidebar(true));
 
   document.getElementById('quick-lock-screen').addEventListener('click', () => {
     if (Sec) {
@@ -4928,7 +4937,7 @@
           });
 
           body.innerHTML = `
-            <div style="display:grid;grid-template-columns:minmax(220px,260px) 1fr;gap:20px;align-items:start">
+            <div class="sepay-qr-grid">
               <div style="background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px;text-align:center">
                 <img src="${qrUrl}" alt="Mã QR chuyển khoản" style="width:100%;max-width:230px;border-radius:10px;display:block;margin:0 auto 10px" />
                 <div class="text-small text-muted">Mở ứng dụng ngân hàng bất kỳ và quét mã QR</div>

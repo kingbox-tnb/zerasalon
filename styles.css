@@ -1811,7 +1811,23 @@ h1, h2, h3, h4, p {
   }
 }
 
-/* ===== Responsive ===== */
+/* ===== Responsive & Mobile Native PWA (Tối ưu cho mọi điện thoại kể cả máy yếu) ===== */
+button, a, input, select, textarea {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sepay-qr-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 260px) 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.mobile-bottom-nav {
+  display: none;
+}
+
 @media (max-width: 1120px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1825,11 +1841,34 @@ h1, h2, h3, h4, p {
 }
 
 @media (max-width: 860px) {
+  /* Tắt hiệu ứng làm mờ nặng GPU để máy Android/iPhone đời cũ chạy mượt */
+  .topbar, .modal-backdrop, .drawer-backdrop, .auth-gate {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .topbar {
+    background: #ffffff;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .page-title {
+    font-size: 18px;
+  }
+  .page-subtitle {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 190px;
+  }
   .sidebar {
     transform: translateX(-100%);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-shadow: none;
   }
   .sidebar.open {
     transform: translateX(0);
+    box-shadow: 4px 0 20px rgba(0, 0, 0, 0.25);
   }
   .sidebar-overlay.open {
     display: block;
@@ -1840,25 +1879,155 @@ h1, h2, h3, h4, p {
   .mobile-only {
     display: inline-flex;
   }
-  .topbar {
-    padding: 12px 16px;
-  }
   .view-container {
-    padding: 16px 16px 32px;
+    padding: 12px 12px calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+  .topbar-actions {
+    gap: 6px;
   }
   .topbar-actions .btn span {
     display: none;
   }
   .topbar-actions .btn {
-    padding: 0 11px;
+    padding: 0 10px;
+    min-width: 38px;
+    height: 38px;
   }
   .form-grid, .service-checklist {
     grid-template-columns: 1fr;
   }
+  /* Tránh iPhone tự phóng to màn hình khi chạm ô nhập liệu */
+  .input, .select, .textarea, input[type="text"], input[type="tel"], input[type="password"], input[type="number"], input[type="date"], select, textarea {
+    font-size: 16px !important;
+  }
+  .btn {
+    min-height: 40px;
+  }
+  .btn-xs {
+    min-height: 32px;
+  }
+  .toolbar {
+    gap: 8px;
+  }
+  .toolbar-group {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .search-box {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+  .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex-wrap: nowrap;
+  }
+  .segmented button {
+    white-space: nowrap;
+  }
+  .card {
+    box-shadow: 0 1px 4px rgba(16, 42, 31, 0.06);
+  }
+
+  /* Thanh điều hướng đáy màn hình chuẩn App di động */
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    background: #ffffff;
+    border-top: 1px solid var(--border);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -2px 10px rgba(16, 42, 31, 0.07);
+  }
+  .mnav-item {
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 2px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 10px;
+  }
+  .mnav-item svg {
+    width: 20px;
+    height: 20px;
+  }
+  .mnav-item.active {
+    color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .mnav-item.mnav-pos.active {
+    background: var(--primary);
+    color: #ffffff;
+  }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
+  .sepay-qr-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .modal-backdrop {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .modal-card, .modal-card.wide {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    margin: 0;
+  }
+  .modal-footer {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .drawer-panel {
+    width: 100%;
+    max-width: 100%;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .kpi-card {
+    padding: 12px;
+  }
+  .kpi-value {
+    font-size: 19px;
+  }
+  .kpi-foot {
+    font-size: 11.5px;
+  }
+  .auth-card {
+    padding: 22px 18px;
+    border-radius: 16px;
+  }
+}
+
+@media (max-width: 360px) {
   .kpi-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
