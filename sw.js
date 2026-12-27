@@ -1,5 +1,5 @@
 // ZeraSalon Service Worker — Siêu nhẹ, tối ưu cho máy tính & điện thoại cấu hình yếu
-const CACHE_NAME = 'zerasalon-pwa-v2';
+const CACHE_NAME = 'zerasalon-pwa-v3';
 const CORE_ASSETS = [
   '/',
   '/index.html',

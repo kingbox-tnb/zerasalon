@@ -4,7 +4,7 @@
   "short_name": "ZeraSalon",
   "description": "Phần mềm quản lý lịch hẹn, thu ngân POS, thẻ buổi, bảng lương và nhân viên cho Salon & Spa.",
   "lang": "vi",
-  "start_url": "/quanly.html",
+  "start_url": "/quanly.html?source=pwa",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
