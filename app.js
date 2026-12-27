@@ -4835,11 +4835,13 @@
               ${plans
                 .map((p) => {
                   const active = p.key === selectedKey;
+                  const amt = p.price ?? p.amount ?? 0;
+                  const desc = p.desc || p.sub || '';
                   return `<div data-pick-plan="${p.key}" style="cursor:pointer;border:${active ? '2px solid var(--primary)' : '1px solid var(--border)'};background:${active ? '#f2fbf7' : 'var(--surface)'};border-radius:14px;padding:16px;position:relative;transition:all .15s">
                     ${p.badge ? `<span style="position:absolute;top:-10px;right:12px;background:${active ? 'var(--primary)' : '#e6f2ec'};color:${active ? '#fff' : 'var(--primary)'};font-size:11px;font-weight:700;padding:2px 10px;border-radius:999px">${esc(p.badge)}</span>` : ''}
                     <div style="font-weight:700;font-size:15px;margin-bottom:4px">${esc(p.name)}</div>
-                    <div style="font-size:24px;font-weight:800;color:var(--primary);margin:4px 0">${formatVND(p.amount)}</div>
-                    <div class="text-small text-muted">${esc(p.sub)}</div>
+                    <div style="font-size:24px;font-weight:800;color:var(--primary);margin:4px 0">${formatVND(amt)}</div>
+                    <div class="text-small text-muted">${esc(desc)}</div>
                     <div class="text-small" style="margin-top:8px;color:var(--text)">✓ Cộng thêm <strong>+${p.days} ngày</strong> sử dụng</div>
                   </div>`;
                 })
@@ -4847,7 +4849,7 @@
             </div>
 
             <div style="display:flex;justify-content:flex-end;gap:10px;margin-bottom:18px">
-              <button class="btn btn-primary" id="btn-gen-sepay-qr" ${!sepayCfg.accountNo ? 'disabled' : ''}>Tạo mã QR thanh toán</button>
+              <button class="btn btn-primary" id="btn-gen-sepay-qr" ${!sepayCfg.accountNo ? 'disabled' : ''}>Thanh toán ngay</button>
             </div>
 
             ${
@@ -4890,10 +4892,11 @@
           if (genBtn) {
             genBtn.addEventListener('click', async () => {
               const plan = plans.find((p) => p.key === selectedKey) || plans[0];
+              const planAmount = plan.price ?? plan.amount ?? 99000;
               const orderCode = 'ZERA' + String(Math.floor(100000 + Math.random() * 900000));
               const orderId = 'ord_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
               genBtn.disabled = true;
-              genBtn.textContent = 'Đang tạo mã thanh toán...';
+              genBtn.textContent = 'Đang chuẩn bị thanh toán...';
               try {
                 await Cloud.createPaymentOrder({
                   id: orderId,
@@ -4904,12 +4907,12 @@
                   planKey: plan.key,
                   planName: plan.name,
                   days: plan.days,
-                  amount: plan.amount,
+                  amount: planAmount,
                 });
-                renderQRStep(plan, orderCode);
+                renderQRStep({ ...plan, amount: planAmount }, orderCode);
               } catch (err) {
                 genBtn.disabled = false;
-                genBtn.textContent = 'Tạo mã QR thanh toán';
+                genBtn.textContent = 'Thanh toán ngay';
                 showToast(`Lỗi tạo đơn thanh toán: ${err.message}`, 'error');
               }
             });

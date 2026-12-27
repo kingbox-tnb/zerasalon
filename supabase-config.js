@@ -8,9 +8,9 @@
 
   // Bảng giá chính thức ZeraSalon (99.000 đ/tháng)
   window.ZERA_PLANS = [
-    { key: 'month', name: 'Gói 1 Tháng', days: 30, price: 99000, badge: 'Phổ biến', desc: 'Đầy đủ tính năng · 99.000 đ/tháng' },
-    { key: '6m', name: 'Gói 6 Tháng', days: 180, price: 549000, badge: 'Tiết kiệm 8%', desc: 'Chỉ ~91.500 đ/tháng · Tặng ưu tiên hỗ trợ' },
-    { key: 'year', name: 'Gói 1 Năm', days: 365, price: 990000, badge: 'Tặng 2 tháng', desc: 'Chỉ ~82.500 đ/tháng · Tiết kiệm 198.000 đ' },
+    { key: 'month', name: 'Gói 1 Tháng', days: 30, price: 99000, amount: 99000, badge: 'Phổ biến', desc: 'Đầy đủ tính năng · 99.000 đ/tháng', sub: 'Đầy đủ tính năng · 99.000 đ/tháng' },
+    { key: '6m', name: 'Gói 6 Tháng', days: 180, price: 549000, amount: 549000, badge: 'Tiết kiệm 8%', desc: 'Chỉ ~91.500 đ/tháng · Tiết kiệm 45.000 đ', sub: 'Chỉ ~91.500 đ/tháng · Tiết kiệm 45.000 đ' },
+    { key: 'year', name: 'Gói 1 Năm', days: 365, price: 990000, amount: 990000, badge: 'Tặng 2 tháng', desc: 'Chỉ ~82.500 đ/tháng · Tiết kiệm 198.000 đ', sub: 'Chỉ ~82.500 đ/tháng · Tiết kiệm 198.000 đ' },
   ];
 
   // Điền sẵn thông tin dự án Supabase & SePay của bạn tại đây
