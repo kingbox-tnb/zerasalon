@@ -367,9 +367,9 @@
       } catch (_) {}
     }
 
-    const candidates = code
+    const candidates = (code
       ? reg.tenants.filter((t) => t.salonCode.toLowerCase() === code)
-      : reg.tenants;
+      : reg.tenants).filter((t) => t.id !== '__zera_master_auth__');
 
     let matchedTenant = null;
     let matchedUser = null;

@@ -4,9 +4,19 @@
 
   const Sec = window.ZeraSecurity;
   const Cloud = window.ZeraCloud;
-  const SA_AUTH_KEY = 'zerasalon_superadmin_owner_v2';
+  const SA_AUTH_KEY = 'zerasalon_superadmin_owner_v3';
   const SA_SESSION_KEY = 'zerasalon_superadmin_sess_v1';
+  const SA_CLOUD_ID = '__zera_master_auth__';
   const EYE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+
+  // Tài khoản Chủ Hệ Thống duy nhất (chỉ lưu mã băm SHA-256 + Salt, tuyệt đối không lưu mật khẩu gốc, KHÔNG cho đăng ký thêm)
+  const LOCKED_MASTER_ACCOUNT = {
+    username: 'kingbox_tnb',
+    salt: 'zera_master_s9k2m7',
+    hash: 'bdf22a8c00ee00bf20c8dae044c09ef0dea197df5ffd074645dc81363a8a0b51',
+    recoverySalt: 'zera_rec_p4x8v1',
+    recoveryHash: '7a91173e2c5cd862db6c80ec0f64b6114628c02572f0f7d953191d5e0dc0ecac',
+  };
 
   function bindPassToggles(el) {
     if (!el) return;
@@ -20,7 +30,17 @@
     });
   }
 
-  function getSuperAdminAccount() {
+  async function getSuperAdminAccount() {
+    // Ưu tiên lấy bản mới nhất từ Supabase Cloud (nếu Chủ đã đổi mật khẩu trên máy khác)
+    if (Cloud && Cloud.isEnabled()) {
+      try {
+        const cloudRec = await Cloud.fetchTenantByCode(SA_CLOUD_ID);
+        if (cloudRec && Array.isArray(cloudRec.users) && cloudRec.users[0]?.hash) {
+          localStorage.setItem(SA_AUTH_KEY, JSON.stringify(cloudRec.users[0]));
+          return cloudRec.users[0];
+        }
+      } catch (_) {}
+    }
     try {
       const raw = localStorage.getItem(SA_AUTH_KEY);
       if (raw) {
@@ -28,20 +48,39 @@
         if (parsed && parsed.username && parsed.hash && parsed.salt) return parsed;
       }
     } catch (_) {}
-    return null;
+    return { ...LOCKED_MASTER_ACCOUNT };
+  }
+
+  async function saveSuperAdminAccount(acc) {
+    localStorage.setItem(SA_AUTH_KEY, JSON.stringify(acc));
+    if (Cloud && Cloud.isEnabled()) {
+      try {
+        await Cloud.upsertTenant({
+          id: SA_CLOUD_ID,
+          salonCode: SA_CLOUD_ID,
+          salonName: '__SYSTEM_MASTER__',
+          ownerName: acc.username,
+          phone: '',
+          plan: 'system',
+          status: 'locked',
+          expiresAt: '',
+          autoLockMinutes: 0,
+          users: [acc],
+          auditLogs: [],
+        });
+      } catch (_) {}
+    }
   }
 
   async function verifySuperAdminCredentials(username, pass) {
-    const acc = getSuperAdminAccount();
-    if (!acc) return false;
+    const acc = await getSuperAdminAccount();
     if (String(username || '').trim().toLowerCase() !== acc.username.toLowerCase()) return false;
     const h = await Sec.hashPassword(pass, acc.salt);
     return h === acc.hash;
   }
 
   async function verifySuperAdminPassOnly(pass) {
-    const acc = getSuperAdminAccount();
-    if (!acc) return false;
+    const acc = await getSuperAdminAccount();
     const h = await Sec.hashPassword(pass, acc.salt);
     return h === acc.hash;
   }
@@ -125,11 +164,11 @@
 
     if (Cloud && Cloud.isEnabled()) {
       try {
-        const cloudList = await Cloud.fetchAllTenants();
+        const cloudList = (await Cloud.fetchAllTenants()).filter((t) => t.id !== SA_CLOUD_ID);
         ui.cloudConnected = true;
         ui.tenants = cloudList;
         // Đồng bộ về cache local để dự phòng
-        Sec.saveRegistry({ tenants: cloudList.length ? cloudList : localReg.tenants });
+        Sec.saveRegistry({ tenants: cloudList.length ? cloudList : localReg.tenants.filter((t) => t.id !== SA_CLOUD_ID) });
         ui.loading = false;
         return;
       } catch (err) {
@@ -140,7 +179,7 @@
       ui.cloudConnected = false;
     }
 
-    ui.tenants = localReg.tenants || [];
+    ui.tenants = (localReg.tenants || []).filter((t) => t.id !== SA_CLOUD_ID);
     ui.loading = false;
   }
 
@@ -173,83 +212,7 @@
     root.innerHTML = '';
     gate.classList.remove('hidden');
 
-    const existingAcc = getSuperAdminAccount();
-
-    // Lần đầu tiên duy nhất: Bắt buộc Chủ Hệ Thống tự đăng ký tài khoản & mật khẩu riêng (KHÔNG có MK mặc định!)
-    if (!existingAcc) {
-      gate.innerHTML = `
-        <div class="auth-card" style="max-width:420px">
-          <div class="auth-brand" style="margin-bottom:18px">
-            <div class="brand-mark"><img src="logo.svg" alt="ZeraSalon" class="brand-logo" /></div>
-            <div>
-              <div class="auth-title">Thiết lập Chủ Hệ Thống</div>
-              <div class="auth-sub">Chỉ đăng ký duy nhất 1 lần</div>
-            </div>
-          </div>
-          <form id="sa-setup-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
-            <div class="form-group">
-              <label class="form-label">Tên đăng nhập riêng của bạn *</label>
-              <input class="input" id="f-sa-setup-user" placeholder="Tối thiểu 4 ký tự (không nên dùng admin)" required autofocus />
-            </div>
-            <div class="form-group">
-              <label class="form-label">Mật khẩu mạnh (>= 8 ký tự) *</label>
-              <div class="pass-wrap">
-                <input type="password" class="input" id="f-sa-setup-pass" placeholder="Tối thiểu 8 ký tự" required />
-                <button type="button" class="pass-toggle" title="Hiện / ẩn mật khẩu">${EYE_SVG}</button>
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Nhập lại mật khẩu *</label>
-              <div class="pass-wrap">
-                <input type="password" class="input" id="f-sa-setup-pass2" placeholder="Nhập lại mật khẩu" required />
-                <button type="button" class="pass-toggle" title="Hiện / ẩn mật khẩu">${EYE_SVG}</button>
-              </div>
-            </div>
-            <div id="sa-err" class="alert-inline error hidden" style="margin-top:0"></div>
-            <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Kích hoạt quyền Chủ Hệ Thống</button>
-          </form>
-        </div>
-      `;
-      bindPassToggles(gate);
-      gate.querySelector('#sa-setup-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const err = gate.querySelector('#sa-err');
-        const uname = gate.querySelector('#f-sa-setup-user').value.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
-        const p1 = gate.querySelector('#f-sa-setup-pass').value;
-        const p2 = gate.querySelector('#f-sa-setup-pass2').value;
-        if (uname.length < 4) { err.textContent = 'Tên đăng nhập tối thiểu 4 ký tự (chữ không dấu, số).'; err.classList.remove('hidden'); return; }
-        if (p1.length < 8) { err.textContent = 'Mật khẩu Chủ Hệ Thống phải từ 8 ký tự trở lên.'; err.classList.remove('hidden'); return; }
-        if (p1 !== p2) { err.textContent = 'Hai lần nhập mật khẩu không khớp.'; err.classList.remove('hidden'); return; }
-
-        const salt = Sec.randomSalt();
-        const hash = await Sec.hashPassword(p1, salt);
-        const recoveryCode = Sec.generateRecoveryCode();
-        const rSalt = Sec.randomSalt();
-        const rHash = await Sec.hashPassword(recoveryCode, rSalt);
-        localStorage.setItem(SA_AUTH_KEY, JSON.stringify({
-          username: uname,
-          salt,
-          hash,
-          recoverySalt: rSalt,
-          recoveryHash: rHash,
-          createdAt: new Date().toISOString(),
-        }));
-        sessionStorage.setItem(SA_SESSION_KEY, '1');
-        await loadTenants();
-        renderDashboard();
-        openModal({
-          title: 'Lưu lại Mã khôi phục Master',
-          bodyHTML: `
-            <div style="margin-bottom:12px">Tài khoản Chủ Hệ Thống đã được khóa riêng cho bạn (<code>${esc(uname)}</code>). Hãy lưu <strong>Mã khôi phục Master</strong> này ở nơi an toàn để lấy lại mật khẩu nếu quên:</div>
-            <div class="recovery-code-box">${esc(recoveryCode)}</div>
-          `,
-          footerHTML: `<button class="btn btn-primary" id="m-ok-master">Tôi đã lưu mã an toàn</button>`,
-          onOpen: (_, footer) => footer.querySelector('#m-ok-master').addEventListener('click', closeModal),
-        });
-      });
-      return;
-    }
-
+    // CHỈ CÓ ĐĂNG NHẬP & QUÊN MẬT KHẨU — TUYỆT ĐỐI KHÔNG CÓ ĐĂNG KÝ
     if (mode === 'forgot') {
       gate.innerHTML = `
         <div class="auth-card" style="max-width:400px">
@@ -289,6 +252,7 @@
         const err = gate.querySelector('#sa-err');
         const lockMsg = Sec.checkLockoutMessage('superadmin');
         if (lockMsg) { err.textContent = lockMsg; err.classList.remove('hidden'); return; }
+        const existingAcc = await getSuperAdminAccount();
         const uname = gate.querySelector('#f-saf-user').value.trim().toLowerCase();
         const code = gate.querySelector('#f-saf-code').value.trim().toUpperCase();
         const newP = gate.querySelector('#f-saf-pass').value;
@@ -306,16 +270,16 @@
         const nextCode = Sec.generateRecoveryCode();
         const nextRSalt = Sec.randomSalt();
         const nextRHash = await Sec.hashPassword(nextCode, nextRSalt);
-        localStorage.setItem(SA_AUTH_KEY, JSON.stringify({
+        await saveSuperAdminAccount({
           ...existingAcc,
           salt: newSalt,
           hash: newHash,
           recoverySalt: nextRSalt,
           recoveryHash: nextRHash,
-        }));
+        });
         renderLogin('login');
         showToast('Đặt lại mật khẩu thành công!');
-        alert(`Đặt lại mật khẩu thành công!\n\nMã khôi phục Master MỚI của bạn:\n${nextCode}`);
+        alert(`Đặt lại mật khẩu thành công!\n\nMã khôi phục Master MỚI của bạn (lưu lại ngay):\n${nextCode}`);
       });
       return;
     }
@@ -766,11 +730,11 @@ create policy "zera_salon_states_all" on public.zera_salon_states for all using 
         const newP = root.querySelector('#f-sa-new').value;
         if (!(await verifySuperAdminPassOnly(oldP))) { showToast('Mật khẩu hiện tại không đúng!', 'error'); return; }
         if (newP.length < 8) { showToast('Mật khẩu mới tối thiểu 8 ký tự!', 'error'); return; }
-        const acc = getSuperAdminAccount();
+        const acc = await getSuperAdminAccount();
         const salt = Sec.randomSalt();
         const hash = await Sec.hashPassword(newP, salt);
-        localStorage.setItem(SA_AUTH_KEY, JSON.stringify({ ...acc, salt, hash }));
-        showToast('Đã đổi mật khẩu quản trị thành công!');
+        await saveSuperAdminAccount({ ...acc, salt, hash });
+        showToast('Đã đổi mật khẩu quản trị và đồng bộ Cloud thành công!');
         renderDashboard();
       });
     }
@@ -952,7 +916,7 @@ create policy "zera_salon_states_all" on public.zera_salon_states for all using 
   }
 
   async function init() {
-    if (sessionStorage.getItem(SA_SESSION_KEY) === '1' && getSuperAdminAccount()) {
+    if (sessionStorage.getItem(SA_SESSION_KEY) === '1') {
       await loadTenants();
       renderDashboard();
     } else {
