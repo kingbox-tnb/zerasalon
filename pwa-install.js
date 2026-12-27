@@ -1,4 +1,4 @@
-// ZeraSalon PWA Installer — Hỗ trợ cài App 1 chạm trên Android & hướng dẫn trực quan trên iPhone/iPad
+// ZeraSalon PWA Installer — Cài App 1 chạm cho Máy tính (Windows/Mac) & Điện thoại (Android/iPhone)
 (function () {
   'use strict';
 
@@ -11,6 +11,9 @@
   const isIOS = () =>
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  const isMobile = () =>
+    isIOS() || /Android|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
   // Đăng ký Service Worker siêu nhẹ
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
@@ -37,25 +40,47 @@
     updateInstallButtons();
   });
 
-  function showGuideModal(iosMode) {
+  function showGuideModal() {
     const existing = document.getElementById('zera-pwa-guide');
     if (existing) existing.remove();
+
+    const ios = isIOS();
+    const mobile = isMobile();
 
     const wrap = document.createElement('div');
     wrap.id = 'zera-pwa-guide';
     wrap.style.cssText =
-      'position:fixed;inset:0;z-index:9999;background:rgba(10,28,20,0.68);display:flex;align-items:flex-end;justify-content:center;padding:14px;';
+      'position:fixed;inset:0;z-index:9999;background:rgba(10,28,20,0.68);display:flex;align-items:center;justify-content:center;padding:16px;';
 
-    const stepsHTML = iosMode
-      ? `<div style="display:flex;flex-direction:column;gap:10px;margin:14px 0;font-size:14px;color:#1b2c24">
+    let title = 'Cài App ZeraSalon về máy tính';
+    let sub = 'Tạo biểu tượng riêng ngoài Desktop & mở trực tiếp không cần trình duyệt';
+    let stepsHTML = `
+      <div style="display:flex;flex-direction:column;gap:10px;margin:14px 0;font-size:14px;color:#1b2c24">
+        <div style="background:#f3f9f6;border:1px solid #d5e8de;border-radius:12px;padding:11px 13px">
+          <strong>Cách 1 (Nhanh nhất trên Chrome / Edge):</strong> Bấm biểu tượng <strong>Cài đặt (màn hình có mũi tên ⬇)</strong> ở góc phải thanh địa chỉ web → bấm <strong>Cài đặt (Install)</strong>.
+        </div>
+        <div style="background:#f3f9f6;border:1px solid #d5e8de;border-radius:12px;padding:11px 13px">
+          <strong>Cách 2:</strong> Bấm dấu <strong>⋮ (3 chấm)</strong> góc trên bên phải → chọn <strong>Lưu và chia sẻ / Ứng dụng</strong> → chọn <strong>Cài đặt ZeraSalon</strong>.
+        </div>
+      </div>`;
+
+    if (ios) {
+      title = 'Cài ZeraSalon về iPhone / iPad';
+      sub = 'Mở toàn màn hình, đồng bộ dữ liệu trực tiếp với hệ thống';
+      stepsHTML = `
+        <div style="display:flex;flex-direction:column;gap:10px;margin:14px 0;font-size:14px;color:#1b2c24">
           <div style="background:#f3f9f6;border:1px solid #d5e8de;border-radius:12px;padding:11px 13px">
             <strong>Bước 1:</strong> Bấm nút <strong>Chia sẻ (⬆)</strong> ở thanh dưới cùng của trình duyệt Safari.
           </div>
           <div style="background:#f3f9f6;border:1px solid #d5e8de;border-radius:12px;padding:11px 13px">
             <strong>Bước 2:</strong> Cuộn xuống chọn <strong>"Thêm vào MH chính" (Add to Home Screen)</strong> → bấm <strong>Thêm</strong>.
           </div>
-        </div>`
-      : `<div style="display:flex;flex-direction:column;gap:10px;margin:14px 0;font-size:14px;color:#1b2c24">
+        </div>`;
+    } else if (mobile) {
+      title = 'Cài ZeraSalon về điện thoại Android';
+      sub = 'Mở toàn màn hình, siêu nhẹ, chạy mượt mọi máy';
+      stepsHTML = `
+        <div style="display:flex;flex-direction:column;gap:10px;margin:14px 0;font-size:14px;color:#1b2c24">
           <div style="background:#f3f9f6;border:1px solid #d5e8de;border-radius:12px;padding:11px 13px">
             <strong>Bước 1:</strong> Bấm dấu <strong>⋮ (3 chấm)</strong> ở góc trên bên phải trình duyệt Chrome.
           </div>
@@ -63,14 +88,15 @@
             <strong>Bước 2:</strong> Chọn <strong>"Cài đặt ứng dụng"</strong> hoặc <strong>"Thêm vào màn hình chính"</strong> → bấm <strong>Cài đặt</strong>.
           </div>
         </div>`;
+    }
 
     wrap.innerHTML = `
-      <div style="background:#fff;border-radius:18px;max-width:420px;width:100%;padding:20px;box-shadow:0 16px 40px rgba(0,0,0,0.25);font-family:'Be Vietnam Pro',system-ui,sans-serif">
+      <div style="background:#fff;border-radius:18px;max-width:440px;width:100%;padding:22px;box-shadow:0 16px 40px rgba(0,0,0,0.25);font-family:'Be Vietnam Pro',system-ui,sans-serif">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">
-          <img src="logo.svg" alt="ZeraSalon" style="width:42px;height:42px;border-radius:11px" />
+          <img src="icon-192.png" alt="ZeraSalon" style="width:44px;height:44px;border-radius:11px" />
           <div style="flex:1">
-            <div style="font-weight:700;font-size:16px;color:#10261d">Cài ZeraSalon về điện thoại</div>
-            <div style="font-size:12.5px;color:#556b60">Mở toàn màn hình, siêu nhẹ, chạy mượt mọi máy</div>
+            <div style="font-weight:700;font-size:16px;color:#10261d">${title}</div>
+            <div style="font-size:12.5px;color:#556b60">${sub}</div>
           </div>
         </div>
         ${stepsHTML}
@@ -98,7 +124,7 @@
       updateInstallButtons();
       return;
     }
-    showGuideModal(isIOS());
+    showGuideModal();
   }
 
   document.addEventListener('click', (e) => {
@@ -110,5 +136,5 @@
   });
 
   document.addEventListener('DOMContentLoaded', updateInstallButtons);
-  window.ZeraPWA = { triggerInstall, isStandalone, isIOS };
+  window.ZeraPWA = { triggerInstall, isStandalone, isIOS, isMobile };
 })();
