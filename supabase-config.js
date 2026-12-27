@@ -7,8 +7,8 @@
   // Điền sẵn thông tin dự án Supabase của bạn tại đây trước khi đẩy lên Vercel
   // (Hoặc nhập trực tiếp trong trang superadmin.html -> Cấu hình Supabase Cloud)
   const DEFAULT_CONFIG = {
-    url: '',      // Ví dụ: 'https://abcdefghijkl.supabase.co'
-    anonKey: '',  // Ví dụ: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+    url: 'https://ufvsmunxwxawmogeajje.supabase.co',
+    anonKey: 'sb_publishable_NdXFaLYtSumrce6FVbfZwQ_8mm7busK',
   };
 
   function getConfig() {

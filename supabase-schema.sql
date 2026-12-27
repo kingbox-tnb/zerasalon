@@ -42,3 +42,7 @@ create policy "zera_tenants_all" on public.zera_tenants
 drop policy if exists "zera_salon_states_all" on public.zera_salon_states;
 create policy "zera_salon_states_all" on public.zera_salon_states
   for all using (true) with check (true);
+
+grant usage on schema public to anon, authenticated;
+grant all on table public.zera_tenants to anon, authenticated;
+grant all on table public.zera_salon_states to anon, authenticated;
