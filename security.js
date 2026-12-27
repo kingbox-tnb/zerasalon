@@ -75,6 +75,20 @@
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(16, '0');
   }
 
+  function normalizeUsername(raw) {
+    return String(raw || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/\s+/g, '');
+  }
+
+  function legacyStripUsername(raw) {
+    return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+  }
+
   function randomSalt() {
     return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
   }
@@ -333,7 +347,8 @@
 
     const reg = await ensureDefaultTenant();
     const code = String(salonCode || '').trim().toLowerCase();
-    const uname = String(username || '').trim().toLowerCase();
+    const uname = normalizeUsername(username);
+    const unameLegacy = legacyStripUsername(username);
 
     // Đồng bộ danh sách Salon mới nhất từ Supabase Cloud (nếu đã bật)
     if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
@@ -361,7 +376,10 @@
     let foundUserWrongPass = false;
 
     for (const t of candidates) {
-      const u = (t.users || []).find((x) => x.username.toLowerCase() === uname);
+      const u = (t.users || []).find((x) => {
+        const xu = normalizeUsername(x.username);
+        return xu === uname || (unameLegacy && xu === unameLegacy);
+      });
       if (!u) continue;
       if (u.active === false) {
         foundUserWrongPass = true;
@@ -401,7 +419,7 @@
 
   async function registerSalon({ salonCode = '', salonName, ownerName, phone = '', username, password }) {
     const reg = await ensureDefaultTenant();
-    const uname = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    const uname = normalizeUsername(username);
     const autoSlug = String(salonCode || uname || salonName || '')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -417,13 +435,13 @@
     if (!salonName.trim() || !ownerName.trim() || !uname || uname.length < 3 || password.length < 4) {
       return { ok: false, error: 'Vui lòng nhập đầy đủ thông tin (tên đăng nhập >= 3 ký tự, mật khẩu >= 4 ký tự).' };
     }
-    if (reg.tenants.some((t) => (t.users || []).some((u) => u.username.toLowerCase() === uname))) {
+    if (reg.tenants.some((t) => (t.users || []).some((u) => normalizeUsername(u.username) === uname))) {
       return { ok: false, error: `Tên đăng nhập "${uname}" đã được sử dụng.` };
     }
     if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
       try {
         const cloudList = await window.ZeraCloud.fetchAllTenants();
-        if (cloudList.some((t) => (t.users || []).some((u) => u.username.toLowerCase() === uname))) {
+        if (cloudList.some((t) => (t.users || []).some((u) => normalizeUsername(u.username) === uname))) {
           return { ok: false, error: `Tên đăng nhập "${uname}" đã tồn tại trên hệ thống.` };
         }
       } catch (_) {}
@@ -493,7 +511,8 @@
   async function resetOwnerPasswordWithRecovery({ username, recoveryCode, newPassword }) {
     const lockMsg = checkLockoutMessage('recovery');
     if (lockMsg) return { ok: false, error: lockMsg };
-    const uname = String(username || '').trim().toLowerCase();
+    const uname = normalizeUsername(username);
+    const unameLegacy = legacyStripUsername(username);
     const code = String(recoveryCode || '').trim().toUpperCase();
     if (!uname || !code || String(newPassword || '').length < 4) {
       return { ok: false, error: 'Nhập đầy đủ tên đăng nhập, mã khôi phục và mật khẩu mới (>= 4 ký tự).' };
@@ -515,7 +534,10 @@
     let matchedTenant = null;
     let matchedUser = null;
     for (const t of reg.tenants) {
-      const u = (t.users || []).find((x) => x.username.toLowerCase() === uname && x.role === 'owner');
+      const u = (t.users || []).find((x) => {
+        const xu = normalizeUsername(x.username);
+        return x.role === 'owner' && (xu === uname || (unameLegacy && xu === unameLegacy));
+      });
       const rHash = u?.recoveryHash || t.recoveryHash;
       const rSalt = u?.recoverySalt || t.recoverySalt;
       if (!u || !rHash || !rSalt) continue;
@@ -585,7 +607,7 @@
   async function addSubUser({ username, displayName, role, password, linkedStaffId = '' }) {
     const ctx = getCurrentContext();
     if (!ctx || ctx.user.role !== 'owner') return { ok: false, error: 'Chỉ Chủ Salon mới được tạo tài khoản.' };
-    const uname = String(username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
+    const uname = normalizeUsername(username);
     const validRoles = ['owner', 'cashier', 'senior_stylist', 'assistant'];
     const safeRole = validRoles.includes(role) ? role : 'cashier';
     if (!uname || !displayName.trim() || password.length < 4) {
