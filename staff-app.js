@@ -91,10 +91,33 @@
     return window.buildEmptySalonData('ZeraSalon', '');
   }
 
+  function getStaffSplitEntry(inv, staffId) {
+    if (Array.isArray(inv.staffSplits) && inv.staffSplits.length > 0) {
+      return inv.staffSplits.find((sp) => sp.staffId === staffId) || null;
+    }
+    if (inv.staffId === staffId) {
+      return { staffId, sharePct: 100, commissionAmount: inv.commissionAmount };
+    }
+    return null;
+  }
+
+  function isStaffInInvoice(inv, staffId) {
+    return Boolean(getStaffSplitEntry(inv, staffId));
+  }
+
   function getInvoiceCommission(inv, st) {
-    if (typeof inv.commissionAmount === 'number') return inv.commissionAmount;
+    const entry = getStaffSplitEntry(inv, st.id);
+    if (!entry) return 0;
+    if (typeof entry.commissionAmount === 'number') return entry.commissionAmount;
     const rate = Number(st?.commission) || 0;
-    return Math.round(((inv.total || 0) * rate) / 100);
+    const sharePct = Number(entry.sharePct) || 100;
+    return Math.round((((inv.total || 0) * sharePct) / 100) * rate / 100);
+  }
+
+  function getStaffRevenueFromInvoice(inv, staffId) {
+    const entry = getStaffSplitEntry(inv, staffId);
+    if (!entry) return 0;
+    return Math.round(((inv.total || 0) * (Number(entry.sharePct) || 100)) / 100);
   }
 
   // Phân bổ hoa hồng chính xác từng đồng cho từng dịch vụ/sản phẩm (tổng luôn khớp 100% với hoa hồng hóa đơn)
@@ -134,10 +157,10 @@
     };
 
     const monthInvs = (state.invoices || [])
-      .filter((i) => i.staffId === st.id && String(i.date || '').startsWith(month))
+      .filter((i) => isStaffInInvoice(i, st.id) && String(i.date || '').startsWith(month))
       .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
 
-    const revenue = monthInvs.reduce((s, i) => s + (i.total || 0), 0);
+    const revenue = monthInvs.reduce((s, i) => s + getStaffRevenueFromInvoice(i, st.id), 0);
     const commissionTotal = monthInvs.reduce((s, i) => s + getInvoiceCommission(i, st), 0);
 
     if (rec.paid && rec.snapshot) {
@@ -295,7 +318,7 @@
       const rec = calc.rec;
 
       // Tính hoa hồng riêng cho HÔM NAY và tách thống kê Dịch vụ vs Sản phẩm trong tháng
-      const todayInvs = (state.invoices || []).filter((i) => i.staffId === staffProfile.id && i.date === today);
+      const todayInvs = (state.invoices || []).filter((i) => isStaffInInvoice(i, staffProfile.id) && i.date === today);
       const todayComm = todayInvs.reduce((s, i) => s + getInvoiceCommission(i, staffProfile), 0);
       let svCountMonth = 0;
       let svCommMonth = 0;
@@ -458,6 +481,8 @@
                           ${invsOfDay
                             .map((inv) => {
                               const invComm = getInvoiceCommission(inv, staffProfile);
+                              const splitEntry = getStaffSplitEntry(inv, staffProfile.id);
+                              const sharePct = Number(splitEntry?.sharePct) || 100;
                               const commMap = getItemCommissionsMap(inv, staffProfile);
                               const ruleText =
                                 inv.commissionBaseMode === 'card_actual'
@@ -480,7 +505,8 @@
                                       <span class="text-small text-muted"> · ${esc(inv.time || '')} · Khách: <strong>${esc(inv.customerName)}</strong></span>
                                     </div>
                                     <div class="text-small">
-                                      <span class="badge no-dot badge-regular">Hoa hồng ${inv.commissionRate ?? staffProfile.commission}%</span>
+                                      ${sharePct < 100 ? `<span class="badge no-dot badge-confirmed" style="margin-right:4px">Đồng thực hiện ${sharePct}%</span>` : ''}
+                                      <span class="badge no-dot badge-regular">Hoa hồng ${splitEntry?.commissionRate ?? staffProfile.commission}%</span>
                                       <strong style="color:var(--primary);margin-left:6px">+ ${formatVND(invComm)}</strong>
                                     </div>
                                   </div>

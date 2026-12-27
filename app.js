@@ -175,8 +175,8 @@
       name: 'NhanVien',
       headers: ['Mã NV', 'Họ tên', 'Chức vụ', 'Số điện thoại', 'Trạng thái', 'Lương cứng (VNĐ)', 'Ngày công chuẩn', 'Phụ cấp cố định (VNĐ)', 'Hoa hồng (%)', 'Số hóa đơn', 'Tổng doanh số (VNĐ)', 'Tổng hoa hồng (VNĐ)', 'Điểm đánh giá TB', 'Số lượt đánh giá', 'Tài khoản ngân hàng'],
       rows: list.map((s) => {
-        const invs = state.invoices.filter((i) => i.staffId === s.id);
-        const rev = invs.reduce((sum, i) => sum + (i.total || 0), 0);
+        const invs = state.invoices.filter((i) => isStaffInInvoice(i, s.id));
+        const rev = invs.reduce((sum, i) => sum + getStaffRevenueFromInvoice(i, s.id), 0);
         const comm = invs.reduce((sum, i) => sum + getInvoiceCommission(i, s), 0);
         const rating = getStaffRatingStats(s.id);
         return [
@@ -265,7 +265,7 @@
         formatDateVN(inv.date),
         inv.time || '',
         inv.customerName,
-        getStaffById(inv.staffId)?.name || '',
+        formatInvoiceStaffNames(inv),
         window.PAYMENT_LABELS[inv.paymentMethod] || inv.paymentMethod,
         Number(inv.subtotal) || 0,
         Number(inv.sessionDiscountAmount) || 0,
@@ -453,13 +453,15 @@
   }
 
   function createEmptyDraft(seqNum) {
+    const firstId = state.staff[0]?.id || '';
     return {
       id: uid('draft'),
       label: `HĐ ${seqNum}`,
       cart: [],
       customerId: '',
       usedCardMap: {},
-      staffId: state.staff[0]?.id || '',
+      staffId: firstId,
+      staffSplits: firstId ? [{ staffId: firstId, sharePct: 100 }] : [],
       discountType: 'percent',
       discountValue: 0,
       applyCardDiscount: true,
@@ -487,6 +489,11 @@
     ui.posCustomerId = draft.customerId;
     ui.posUsedCardMap = draft.usedCardMap;
     ui.posStaffId = draft.staffId;
+    if (!Array.isArray(draft.staffSplits) || draft.staffSplits.length === 0) {
+      const sid = draft.staffId || state.staff[0]?.id || '';
+      draft.staffSplits = sid ? [{ staffId: sid, sharePct: 100 }] : [];
+    }
+    ui.posStaffSplits = draft.staffSplits;
     ui.posDiscountType = draft.discountType;
     ui.posDiscountValue = draft.discountValue;
     ui.posApplyCardDiscount = draft.applyCardDiscount;
@@ -502,6 +509,7 @@
     draft.customerId = ui.posCustomerId;
     draft.usedCardMap = ui.posUsedCardMap;
     draft.staffId = ui.posStaffId;
+    draft.staffSplits = ui.posStaffSplits;
     draft.discountType = ui.posDiscountType;
     draft.discountValue = ui.posDiscountValue;
     draft.applyCardDiscount = ui.posApplyCardDiscount;
@@ -530,6 +538,7 @@
     posCustOpen: false,
     posUsedCardMap: {}, // { [cartIdx]: serviceCardId }
     posStaffId: state.staff[0]?.id || '',
+    posStaffSplits: state.staff[0]?.id ? [{ staffId: state.staff[0].id, sharePct: 100 }] : [],
     posDiscountType: 'percent',
     posDiscountValue: 0,
     posApplyCardDiscount: true,
@@ -789,11 +798,9 @@
     // Top nhân viên
     const staffStats = state.staff
       .map((st) => {
-        const rev = state.invoices
-          .filter((inv) => inv.staffId === st.id)
-          .reduce((s, inv) => s + inv.total, 0);
-        const cnt = state.invoices.filter((inv) => inv.staffId === st.id).length;
-        return { st, rev, cnt };
+        const invs = state.invoices.filter((inv) => isStaffInInvoice(inv, st.id));
+        const rev = invs.reduce((s, inv) => s + getStaffRevenueFromInvoice(inv, st.id), 0);
+        return { st, rev, cnt: invs.length };
       })
       .sort((a, b) => b.rev - a.rev)
       .slice(0, 4);
@@ -1017,6 +1024,7 @@
       targetDraft.applyCardDiscount = true;
       targetDraft.commissionBaseMode = 'subtotal';
       targetDraft.staffId = appt.staffId || state.staff[0]?.id || '';
+      targetDraft.staffSplits = targetDraft.staffId ? [{ staffId: targetDraft.staffId, sharePct: 100 }] : [];
       targetDraft.notes = appt.notes || '';
       targetDraft.discountValue = 0;
       targetDraft.linkedApptId = appt.id;
@@ -1405,11 +1413,71 @@
     });
   }
 
-    const getInvoiceCommission = (inv, staffObj) => {
-      if (typeof inv.commissionAmount === 'number') return inv.commissionAmount;
-      const rate = staffObj?.commission ?? getStaffById(inv.staffId)?.commission ?? 0;
-      return Math.round(((inv.total || 0) * rate) / 100);
+    const getInvoiceStaffSplits = (inv) => {
+      if (Array.isArray(inv.staffSplits) && inv.staffSplits.length > 0) {
+        return inv.staffSplits;
+      }
+      if (!inv.staffId) return [];
+      const st = getStaffById(inv.staffId);
+      const rate = typeof inv.commissionRate === 'number' ? inv.commissionRate : (Number(st?.commission) || 0);
+      const comm = typeof inv.commissionAmount === 'number' ? inv.commissionAmount : Math.round(((inv.total || 0) * rate) / 100);
+      return [
+        {
+          staffId: inv.staffId,
+          staffName: st?.name || '—',
+          sharePct: 100,
+          baseAmount: inv.commissionBaseAmount ?? inv.total ?? 0,
+          commissionRate: rate,
+          commissionAmount: comm,
+        },
+      ];
     };
+
+    const isStaffInInvoice = (inv, staffId) =>
+      getInvoiceStaffSplits(inv).some((sp) => sp.staffId === staffId);
+
+    const getStaffCommissionFromInvoice = (inv, staffObj) => {
+      const sid = typeof staffObj === 'string' ? staffObj : staffObj?.id;
+      if (!sid) return 0;
+      const found = getInvoiceStaffSplits(inv).find((sp) => sp.staffId === sid);
+      return found ? (Number(found.commissionAmount) || 0) : 0;
+    };
+
+    const getStaffRevenueFromInvoice = (inv, staffId) => {
+      const found = getInvoiceStaffSplits(inv).find((sp) => sp.staffId === staffId);
+      if (!found) return 0;
+      return Math.round(((inv.total || 0) * (Number(found.sharePct) || 0)) / 100);
+    };
+
+    const formatInvoiceStaffNames = (inv) => {
+      const splits = getInvoiceStaffSplits(inv);
+      if (splits.length === 0) return '—';
+      if (splits.length === 1) return getStaffById(splits[0].staffId)?.name || splits[0].staffName || '—';
+      return splits
+        .map((sp) => `${getStaffById(sp.staffId)?.name || sp.staffName || '—'} (${sp.sharePct}%)`)
+        .join(', ');
+    };
+
+    const getInvoiceCommission = (inv, staffObj) => {
+      if (staffObj) return getStaffCommissionFromInvoice(inv, staffObj);
+      const splits = getInvoiceStaffSplits(inv);
+      if (splits.length > 0) {
+        return splits.reduce((s, sp) => s + (Number(sp.commissionAmount) || 0), 0);
+      }
+      if (typeof inv.commissionAmount === 'number') return inv.commissionAmount;
+      return 0;
+    };
+
+    function distributeEqualShares(arr) {
+      const n = arr.length;
+      if (n === 0) return;
+      const base = Math.floor(100 / n);
+      let rem = 100 - base * n;
+      arr.forEach((item) => {
+        item.sharePct = base + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem -= 1;
+      });
+    }
 
     // ===== 3. THU NGÂN (POS) =====
   function renderPOS(el) {
@@ -1442,11 +1510,32 @@
     });
 
     const selectedCust = getCustomerById(ui.posCustomerId);
-    if ((!ui.posStaffId || !getStaffById(ui.posStaffId)) && state.staff.length > 0) {
-      ui.posStaffId = state.staff[0].id;
-      activeDraft.staffId = ui.posStaffId;
+    // Chuẩn hóa danh sách nhân viên thực hiện (hỗ trợ 1, 2, 3+ nhân viên cùng làm)
+    if (!Array.isArray(ui.posStaffSplits)) ui.posStaffSplits = [];
+    ui.posStaffSplits = ui.posStaffSplits.filter((sp) => sp && getStaffById(sp.staffId));
+    if (ui.posStaffSplits.length === 0 && state.staff.length > 0) {
+      const defaultId = getStaffById(ui.posStaffId) ? ui.posStaffId : state.staff[0].id;
+      ui.posStaffSplits = [{ staffId: defaultId, sharePct: 100 }];
     }
+    if (ui.posStaffSplits.length === 1) {
+      ui.posStaffSplits[0].sharePct = 100;
+    }
+    ui.posStaffId = ui.posStaffSplits[0]?.staffId || '';
+    activeDraft.staffId = ui.posStaffId;
+    activeDraft.staffSplits = ui.posStaffSplits;
     const selectedStaff = getStaffById(ui.posStaffId);
+
+    // Kiểm tra hợp lệ tỷ lệ chia nhiều nhân viên
+    const totalSharePct = ui.posStaffSplits.reduce((s, sp) => s + (Number(sp.sharePct) || 0), 0);
+    const uniqueStaffIds = new Set(ui.posStaffSplits.map((sp) => sp.staffId));
+    let staffSplitError = '';
+    if (ui.posStaffSplits.length === 0) {
+      staffSplitError = 'Vui lòng thêm nhân viên trước khi thanh toán.';
+    } else if (uniqueStaffIds.size !== ui.posStaffSplits.length) {
+      staffSplitError = 'Không được chọn trùng cùng 1 nhân viên trên cùng hóa đơn.';
+    } else if (Math.round(totalSharePct) !== 100) {
+      staffSplitError = `Tổng tỷ lệ chia công việc hiện là ${totalSharePct}% (cần đúng 100%).`;
+    }
     const today = todayISO();
     const cardDiscountPct = Number(selectedCust?.cardDiscount) || 0;
     const cardBalance = Number(selectedCust?.cardBalance) || 0;
@@ -1495,12 +1584,27 @@
     const discountAmount = Math.min(subtotal, sessionDiscountAmount + cardDiscountAmount + manualDiscountAmount);
     const total = Math.max(0, subtotal - discountAmount);
 
-    // Tự động tính hoa hồng chuẩn: mục dùng thẻ buổi tính theo đơn giá gói thẻ, các mục khác tính theo giá niêm yết
+    // Tự động tính hoa hồng chuẩn cho từng nhân viên cùng làm (1, 2, hoặc 3+ nhân viên)
     const sessionActualBase = usedSessionEntries.reduce((s, u) => s + (u.actualPerSession || 0), 0);
     const commBaseAmount = usedSessionEntries.length > 0 ? afterSessions + sessionActualBase : subtotal;
     const autoCommMode = usedSessionEntries.length > 0 ? 'card_actual' : 'subtotal';
+    const computedStaffSplits = ui.posStaffSplits.map((sp) => {
+      const st = getStaffById(sp.staffId);
+      const pct = Math.max(0, Number(sp.sharePct) || 0);
+      const partBase = Math.round((commBaseAmount * pct) / 100);
+      const rate = Number(st?.commission) || 0;
+      const comm = Math.round((partBase * rate) / 100);
+      return {
+        staffId: sp.staffId,
+        staffName: st?.name || '—',
+        sharePct: pct,
+        baseAmount: partBase,
+        commissionRate: rate,
+        commissionAmount: comm,
+      };
+    });
     const commRate = Number(selectedStaff?.commission) || 0;
-    const estimatedComm = Math.round((commBaseAmount * commRate) / 100);
+    const estimatedComm = computedStaffSplits.reduce((s, sp) => s + sp.commissionAmount, 0);
     const isCardPay = ui.posPayment === 'card_balance';
 
     // Kiểm soát chặt chẽ mọi tình huống thanh toán thẻ không hợp lệ
@@ -1632,10 +1736,45 @@
                 </div>
               </div>
               <div class="form-group">
-                <label class="form-label">Nhân viên thực hiện</label>
-                <select class="select" id="pos-staff">
-                  ${state.staff.length === 0 ? `<option value="">— Chưa có nhân viên —</option>` : state.staff.map((s) => `<option value="${s.id}" ${ui.posStaffId === s.id ? 'selected' : ''}>${esc(s.name)} (${s.commission}%)</option>`).join('')}
-                </select>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <label class="form-label">Nhân viên thực hiện</label>
+                  ${
+                    state.staff.length > ui.posStaffSplits.length && ui.posStaffSplits.length < 4
+                      ? `<button type="button" class="btn btn-secondary btn-xs" id="pos-add-staff" style="height:24px;font-size:11.5px">+ Thêm thợ</button>`
+                      : ''
+                  }
+                </div>
+                ${
+                  state.staff.length === 0
+                    ? `<select class="select" id="pos-staff"><option value="">— Chưa có nhân viên —</option></select>`
+                    : `<div style="display:flex;flex-direction:column;gap:6px">
+                        ${ui.posStaffSplits
+                          .map(
+                            (sp, idx) => `
+                          <div style="display:flex;gap:6px;align-items:center">
+                            <select class="select" data-split-staff="${idx}" ${idx === 0 ? 'id="pos-staff"' : ''} style="flex:1;min-width:0">
+                              ${state.staff.map((s) => `<option value="${s.id}" ${sp.staffId === s.id ? 'selected' : ''}>${esc(s.name)} (${s.commission}%)</option>`).join('')}
+                            </select>
+                            ${
+                              ui.posStaffSplits.length > 1
+                                ? `<input type="number" min="1" max="100" class="input" data-split-pct="${idx}" value="${sp.sharePct}" style="width:68px;padding:0 8px;text-align:center" title="Tỷ lệ % công việc" />
+                                   <span class="text-small text-muted">%</span>
+                                   <button type="button" class="btn btn-danger-soft btn-xs" data-split-rm="${idx}" style="height:34px;padding:0 8px" title="Bỏ nhân viên này">✕</button>`
+                                : ''
+                            }
+                          </div>`
+                          )
+                          .join('')}
+                      </div>`
+                }
+                ${
+                  staffSplitError
+                    ? `<div class="alert-inline error" style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+                        <span>${esc(staffSplitError)}</span>
+                        ${ui.posStaffSplits.length > 1 && Math.round(totalSharePct) !== 100 ? `<button type="button" class="btn btn-secondary btn-xs" id="pos-split-equal">Chia đều</button>` : ''}
+                      </div>`
+                    : ''
+                }
               </div>
             </div>
 
@@ -1746,7 +1885,7 @@
 
             <input class="input" id="pos-notes" style="width:100%; margin-top:10px" placeholder="Ghi chú hóa đơn (nếu có)..." value="${esc(ui.posNotes)}" />
 
-            <button class="btn btn-primary btn-full" id="pos-checkout" style="margin-top:12px; height:44px; font-size:15px" ${ui.posCart.length === 0 || cardPayError ? 'disabled' : ''}>
+            <button class="btn btn-primary btn-full" id="pos-checkout" style="margin-top:12px; height:44px; font-size:15px" ${ui.posCart.length === 0 || cardPayError || staffSplitError ? 'disabled' : ''}>
               ${isCardPay ? 'Xác nhận trừ thẻ &amp; In hóa đơn' : 'Thanh toán &amp; In hóa đơn'}
             </button>
           </div>
@@ -2001,11 +2140,61 @@
         renderPOS(el);
       });
     }
-    el.querySelector('#pos-staff').addEventListener('change', (e) => {
-      ui.posStaffId = e.target.value;
-      syncUIToDraft();
-      renderPOS(el);
-    });
+    const addStaffBtn = el.querySelector('#pos-add-staff');
+    if (addStaffBtn) {
+      addStaffBtn.addEventListener('click', () => {
+        const usedIds = new Set(ui.posStaffSplits.map((sp) => sp.staffId));
+        const nextStaff = state.staff.find((s) => !usedIds.has(s.id));
+        if (!nextStaff) {
+          showToast('Đã chọn hết tất cả nhân viên hiện có', 'error');
+          return;
+        }
+        ui.posStaffSplits.push({ staffId: nextStaff.id, sharePct: 0 });
+        distributeEqualShares(ui.posStaffSplits);
+        syncUIToDraft();
+        renderPOS(el);
+      });
+    }
+    el.querySelectorAll('[data-split-staff]').forEach((sel) =>
+      sel.addEventListener('change', (e) => {
+        const idx = Number(sel.dataset.splitStaff);
+        if (ui.posStaffSplits[idx]) {
+          ui.posStaffSplits[idx].staffId = e.target.value;
+          if (idx === 0) ui.posStaffId = e.target.value;
+          syncUIToDraft();
+          renderPOS(el);
+        }
+      })
+    );
+    el.querySelectorAll('[data-split-pct]').forEach((inp) =>
+      inp.addEventListener('change', (e) => {
+        const idx = Number(inp.dataset.splitPct);
+        if (ui.posStaffSplits[idx]) {
+          ui.posStaffSplits[idx].sharePct = Math.min(100, Math.max(0, Math.round(Number(e.target.value) || 0)));
+          syncUIToDraft();
+          renderPOS(el);
+        }
+      })
+    );
+    el.querySelectorAll('[data-split-rm]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.splitRm);
+        if (ui.posStaffSplits.length <= 1) return;
+        ui.posStaffSplits.splice(idx, 1);
+        distributeEqualShares(ui.posStaffSplits);
+        ui.posStaffId = ui.posStaffSplits[0]?.staffId || '';
+        syncUIToDraft();
+        renderPOS(el);
+      })
+    );
+    const splitEqualBtn = el.querySelector('#pos-split-equal');
+    if (splitEqualBtn) {
+      splitEqualBtn.addEventListener('click', () => {
+        distributeEqualShares(ui.posStaffSplits);
+        syncUIToDraft();
+        renderPOS(el);
+      });
+    }
     el.querySelector('#pos-disc-type').addEventListener('change', (e) => {
       ui.posDiscountType = e.target.value;
       ui.posDiscountValue = 0;
@@ -2052,6 +2241,10 @@
         return;
       }
       ui.posStaffId = pickedStaff.id;
+      if (staffSplitError) {
+        showToast(staffSplitError, 'error');
+        return;
+      }
       if (cardPayError) {
         showToast(cardPayError, 'error');
         return;
@@ -2081,6 +2274,7 @@
         customerId: cust?.id || '',
         customerName: cust?.name || 'Khách vãng lai',
         staffId: ui.posStaffId,
+        staffSplits: computedStaffSplits,
         paymentMethod: ui.posPayment,
         discountType: ui.posDiscountType,
         discountValue: Number(ui.posDiscountValue) || 0,
@@ -2153,7 +2347,7 @@
         </div>
         <div class="receipt-divider"></div>
         <div class="receipt-row"><span>Khách hàng:</span><strong>${esc(inv.customerName)}</strong></div>
-        <div class="receipt-row"><span>Thu ngân/Thợ:</span><span>${esc(st?.name || '—')}</span></div>
+        <div class="receipt-row"><span>Thực hiện:</span><span>${esc(formatInvoiceStaffNames(inv))}</span></div>
         <div class="receipt-row"><span>Thanh toán:</span><span>${window.PAYMENT_LABELS[inv.paymentMethod] || inv.paymentMethod}</span></div>
         <div class="receipt-divider"></div>
         ${inv.items
@@ -3008,8 +3202,8 @@
 
   function calcStaffPayroll(month, st) {
     const rec = getPayrollRecord(month, st);
-    const monthInvs = state.invoices.filter((i) => i.staffId === st.id && String(i.date || '').startsWith(month));
-    const revenue = monthInvs.reduce((s, i) => s + (i.total || 0), 0);
+    const monthInvs = state.invoices.filter((i) => isStaffInInvoice(i, st.id) && String(i.date || '').startsWith(month));
+    const revenue = monthInvs.reduce((s, i) => s + getStaffRevenueFromInvoice(i, st.id), 0);
     const commissionTotal = monthInvs.reduce((s, i) => s + getInvoiceCommission(i, st), 0);
 
     // Nếu đã chốt & trả lương thì dùng số liệu đã khóa (snapshot) để không bị lệch lịch sử
@@ -3078,8 +3272,8 @@
         <div class="staff-grid">
           ${state.staff
             .map((s) => {
-              const invs = state.invoices.filter((i) => i.staffId === s.id);
-              const rev = invs.reduce((sum, i) => sum + i.total, 0);
+              const invs = state.invoices.filter((i) => isStaffInInvoice(i, s.id));
+              const rev = invs.reduce((sum, i) => sum + getStaffRevenueFromInvoice(i, s.id), 0);
               const comm = invs.reduce((sum, i) => sum + getInvoiceCommission(i, s), 0);
               const rating = getStaffRatingStats(s.id);
               return `<div class="staff-card">
@@ -4100,13 +4294,12 @@
                   ? `<tr><td colspan="8" class="empty-state"><strong>Không có hóa đơn phù hợp</strong></td></tr>`
                   : filtered
                       .map((inv) => {
-                        const st = getStaffById(inv.staffId);
                         const rv = (state.reviews || []).find((r) => r.invoiceId === inv.id);
                         return `<tr>
                           <td class="fw-600">${esc(inv.id)}</td>
                           <td>${formatDateVN(inv.date)} <span class="text-muted text-small">${esc(inv.time)}</span></td>
                           <td class="fw-600">${esc(inv.customerName)}</td>
-                          <td>${esc(st?.name || '—')}</td>
+                          <td class="text-small">${esc(formatInvoiceStaffNames(inv))}</td>
                           <td><span class="badge no-dot badge-regular">${window.PAYMENT_LABELS[inv.paymentMethod] || inv.paymentMethod}</span></td>
                           <td class="text-right text-muted">${inv.discountAmount > 0 ? `− ${formatVND(inv.discountAmount)}` : '—'}</td>
                           <td class="text-right fw-600" style="color:var(--primary)">${formatVND(inv.total)}</td>
