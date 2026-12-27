@@ -254,7 +254,7 @@
         return;
       }
       if (!Sec.isStaffPortalRole(res.user.role)) {
-        window.location.href = 'index.html';
+        window.location.href = 'quanly.html';
         return;
       }
       await syncFromCloudAndRender();

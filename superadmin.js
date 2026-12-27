@@ -621,7 +621,7 @@ create policy "zera_salon_states_all" on public.zera_salon_states for all using 
           </div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <a href="index.html" class="btn btn-secondary btn-sm" style="text-decoration:none">Mở ZeraSalon</a>
+          <a href="quanly.html" class="btn btn-secondary btn-sm" style="text-decoration:none">Mở ZeraSalon</a>
           <button class="btn btn-secondary btn-sm" id="btn-sa-logout">Đăng xuất</button>
         </div>
       </header>

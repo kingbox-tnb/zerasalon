@@ -3,162 +3,1108 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ZeraSalon — Nền Tảng Quản Lý Salon Tóc &amp; Spa Chuyên Nghiệp</title>
+  <title>ZeraSalon — Phần Mềm Quản Lý Salon Tóc &amp; Spa Chuẩn Thương Mại</title>
+  <meta name="description" content="ZeraSalon giúp chủ salon tóc &amp; spa quản lý lịch hẹn, thu ngân POS đa hóa đơn, thẻ buổi 10 tặng 2, tự động tính hoa hồng nhiều thợ, bảng lương tháng và ứng dụng xem lương riêng cho nhân viên." />
+  <meta property="og:title" content="ZeraSalon — Phần Mềm Quản Lý Salon Tóc &amp; Spa Toàn Diện" />
+  <meta property="og:description" content="Chốt bill nhanh giờ cao điểm · Chia hoa hồng tự động 2–4 thợ · App riêng cho nhân viên · Bảo mật đám mây. Dùng thử miễn phí 14 ngày!" />
   <link rel="icon" type="image/svg+xml" href="logo.svg" />
   <link rel="apple-touch-icon" href="logo.svg" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1b7f56" />
-  <meta property="og:title" content="ZeraSalon — Quản Lý Salon Tóc &amp; Spa Chuyên Nghiệp" />
-  <meta property="og:description" content="Phần mềm quản lý lịch hẹn, thu ngân POS, thẻ buổi, bảng lương và ứng dụng nhân viên cho Salon &amp; Spa." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f4f8f5;
+      --surface: #ffffff;
+      --forest: #0e241b;
+      --forest-mid: #143628;
+      --primary: #1b7f56;
+      --primary-hover: #146342;
+      --primary-soft: #e3f4ec;
+      --gold: #f0be4f;
+      --gold-soft: #fdf5e1;
+      --text: #12231b;
+      --muted: #52685d;
+      --border: #d8e6de;
+      --shadow-sm: 0 2px 8px rgba(14, 36, 27, 0.05);
+      --shadow-md: 0 14px 36px rgba(14, 36, 27, 0.09);
+      --shadow-lg: 0 26px 64px rgba(14, 36, 27, 0.18);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    h1, h2, h3, h4, p { margin: 0; }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 22px;
+    }
+
+    /* ===== Buttons ===== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 22px;
+      height: 46px;
+      border-radius: 11px;
+      font-weight: 700;
+      font-size: 14.5px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: 0 8px 22px rgba(27, 127, 86, 0.28);
+    }
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      transform: translateY(-1px);
+    }
+    .btn-gold {
+      background: linear-gradient(135deg, #f8d477, #e5a933);
+      color: #16241c;
+      box-shadow: 0 10px 26px rgba(240, 190, 79, 0.3);
+    }
+    .btn-gold:hover {
+      filter: brightness(1.04);
+      transform: translateY(-1px);
+    }
+    .btn-outline-light {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+    .btn-outline-light:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+    .btn-outline {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-outline:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+    .btn-sm { height: 38px; padding: 0 16px; font-size: 13.5px; border-radius: 9px; }
+
+    /* ===== Navbar ===== */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(14, 36, 27, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .nav-inner {
+      height: 70px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      color: #fff;
+    }
+    .nav-brand img {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+    }
+    .nav-brand-name {
+      font-family: "Playfair Display", Georgia, serif;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 26px;
+      color: #c7dfd3;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .nav-links a:hover { color: #fff; }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* ===== Hero ===== */
+    .hero {
+      background: radial-gradient(circle at 18% 15%, #1d5940 0%, #0e241b 60%, #091812 100%);
+      color: #fff;
+      padding: 68px 0 84px;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 540px;
+      height: 540px;
+      right: -120px;
+      top: -120px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(240, 190, 79, 0.16), transparent 68%);
+      pointer-events: none;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 44px;
+      align-items: center;
+      position: relative;
+      z-index: 2;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(240, 190, 79, 0.14);
+      border: 1px solid rgba(240, 190, 79, 0.35);
+      color: #f9dc8b;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+    .hero h1 {
+      font-size: clamp(32px, 4.3vw, 48px);
+      line-height: 1.18;
+      font-weight: 800;
+      letter-spacing: -0.6px;
+      margin-bottom: 18px;
+    }
+    .hero h1 span {
+      color: #f6cf6e;
+    }
+    .hero-desc {
+      font-size: 16px;
+      color: #cde3d7;
+      max-width: 520px;
+      margin-bottom: 28px;
+    }
+    .hero-ctas {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .hero-trust {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 13px;
+      color: #a9cdb9;
+    }
+    .hero-trust span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ===== Hero Interactive Mockup ===== */
+    .mockup-stage {
+      position: relative;
+      padding-bottom: 26px;
+    }
+    .mock-browser {
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 18px;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    .mock-bar {
+      background: #10261d;
+      color: #cfe4d9;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    .mock-dots { display: flex; gap: 6px; }
+    .mock-dots i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+    .mock-body {
+      padding: 18px;
+      background: var(--bg);
+    }
+    .mock-kpis {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .mock-kpi {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+    }
+    .mock-kpi small { color: var(--muted); font-size: 11px; display: block; }
+    .mock-kpi strong { font-size: 16px; color: var(--primary); }
+    .mock-chart-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .mock-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      height: 110px;
+      margin-top: 10px;
+    }
+    .mock-bars span {
+      flex: 1;
+      border-radius: 6px 6px 2px 2px;
+      background: linear-gradient(180deg, #32b47e, #1b7f56);
+    }
+    .mock-bars span.hl {
+      background: linear-gradient(180deg, #f5cb66, #d99124);
+    }
+    .mock-phone {
+      position: absolute;
+      right: -12px;
+      bottom: 0;
+      width: 218px;
+      background: #0f261d;
+      color: #fff;
+      border-radius: 22px;
+      padding: 12px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.35);
+      border: 2px solid rgba(246, 207, 110, 0.45);
+    }
+    .mock-phone-card {
+      background: linear-gradient(135deg, #229264, #12583b);
+      border-radius: 12px;
+      padding: 11px;
+      margin-top: 8px;
+    }
+    .mock-phone-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      color: #d7ece1;
+    }
+    .mock-phone-row:last-child { border-bottom: 0; }
+
+    /* ===== Stats Strip ===== */
+    .stats-strip {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 28px 0;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+      text-align: center;
+    }
+    .stat-num {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--primary);
+      letter-spacing: -0.5px;
+    }
+    .stat-label {
+      font-size: 13.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* ===== Sections ===== */
+    .section {
+      padding: 76px 0;
+    }
+    .section.alt {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .sec-head {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 48px;
+    }
+    .sec-eyebrow {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .sec-head h2 {
+      font-size: clamp(25px, 3.2vw, 36px);
+      font-weight: 800;
+      line-height: 1.24;
+      letter-spacing: -0.4px;
+      margin-bottom: 12px;
+    }
+    .sec-head p {
+      font-size: 15.5px;
+      color: var(--muted);
+    }
+
+    /* ===== Pain vs Solution ===== */
+    .pain-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+    .pain-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: var(--shadow-sm);
+    }
+    .pain-tag {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #b43c44;
+      background: #fbe9eb;
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    .pain-card h3 {
+      font-size: 16px;
+      margin-bottom: 8px;
+    }
+    .pain-card p {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .pain-fix {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      font-size: 13px;
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* ===== Feature Grid ===== */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .feat-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 26px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .feat-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-md);
+      border-color: var(--primary);
+      background: #fff;
+    }
+    .feat-ico {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+      margin-bottom: 16px;
+    }
+    .feat-ico svg { width: 22px; height: 22px; }
+    .feat-card h3 {
+      font-size: 17.5px;
+      margin-bottom: 8px;
+    }
+    .feat-card p {
+      font-size: 14px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .feat-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text);
+    }
+    .feat-list li::before {
+      content: "✓ ";
+      color: var(--primary);
+      font-weight: 800;
+    }
+
+    /* ===== Spotlight Dual App ===== */
+    .spotlight {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 36px;
+      align-items: center;
+      background: var(--forest);
+      color: #fff;
+      border-radius: 24px;
+      padding: 44px;
+      box-shadow: var(--shadow-lg);
+    }
+    .spotlight h2 {
+      font-size: clamp(24px, 3vw, 32px);
+      line-height: 1.25;
+      margin: 12px 0 14px;
+    }
+    .spotlight p { color: #c7dfd3; margin-bottom: 20px; }
+    .spot-points {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .spot-point {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+    }
+    .spot-point strong { color: #f7d479; display: block; margin-bottom: 2px; }
+
+    /* ===== Pricing ===== */
+    .price-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 22px;
+      align-items: stretch;
+    }
+    .price-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 30px 26px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-sm);
+    }
+    .price-card.featured {
+      border: 2px solid var(--primary);
+      box-shadow: var(--shadow-md);
+      position: relative;
+      background: linear-gradient(180deg, #f6fcf9 0%, #ffffff 40%);
+    }
+    .price-ribbon {
+      position: absolute;
+      top: -13px;
+      right: 22px;
+      background: linear-gradient(135deg, #f8d477, #e5a933);
+      color: #16241c;
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .price-name { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+    .price-sub { font-size: 13.5px; color: var(--muted); margin-bottom: 18px; }
+    .price-val {
+      font-size: 34px;
+      font-weight: 800;
+      color: var(--primary);
+      letter-spacing: -0.6px;
+      margin-bottom: 18px;
+    }
+    .price-val small { font-size: 14px; font-weight: 500; color: var(--muted); }
+    .price-card .feat-list { margin-bottom: 24px; flex: 1; gap: 9px; font-size: 13.8px; }
+
+    /* ===== Testimonials ===== */
+    .testi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .testi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: var(--shadow-sm);
+    }
+    .testi-stars { color: #e29b22; font-size: 15px; letter-spacing: 2px; margin-bottom: 10px; }
+    .testi-card p { font-size: 14px; color: var(--text); margin-bottom: 16px; }
+    .testi-author { font-weight: 700; font-size: 14px; }
+    .testi-role { font-size: 12.5px; color: var(--muted); }
+
+    /* ===== FAQ ===== */
+    .faq-list {
+      max-width: 800px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .faq-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .faq-q {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      padding: 18px 20px;
+      text-align: left;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+    }
+    .faq-a {
+      display: none;
+      padding: 0 20px 18px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .faq-item.open .faq-a { display: block; }
+    .faq-item.open .faq-plus { transform: rotate(45deg); }
+    .faq-plus {
+      font-size: 20px;
+      color: var(--primary);
+      transition: transform 0.2s;
+    }
+
+    /* ===== Final CTA & Footer ===== */
+    .cta-box {
+      background: linear-gradient(135deg, #1b7f56 0%, #0e2c20 100%);
+      color: #fff;
+      border-radius: 24px;
+      padding: 52px 32px;
+      text-align: center;
+      box-shadow: var(--shadow-lg);
+    }
+    .cta-box h2 { font-size: clamp(24px, 3.3vw, 36px); margin-bottom: 12px; }
+    .cta-box p { color: #d5ece0; max-width: 560px; margin: 0 auto 26px; font-size: 15.5px; }
+
+    footer {
+      background: var(--forest);
+      color: #a9c7b8;
+      padding: 42px 0 28px;
+      margin-top: 64px;
+      font-size: 13.5px;
+    }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 20px;
+      padding-bottom: 22px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .footer-links { display: flex; gap: 20px; flex-wrap: wrap; }
+    .footer-links a:hover { color: #fff; }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 980px) {
+      .hero-grid, .spotlight, .price-grid, .feat-grid, .testi-grid { grid-template-columns: 1fr; }
+      .pain-grid, .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
+      .mock-phone { position: static; width: 100%; margin-top: 14px; }
+      .spotlight { padding: 28px 22px; }
+    }
+    @media (max-width: 560px) {
+      .pain-grid, .stats-grid, .mock-kpis { grid-template-columns: 1fr; }
+      .hero { padding: 48px 0 60px; }
+      .nav-actions .btn-outline-light { display: none; }
+    }
+  </style>
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Lớp phủ cho menu di động -->
-    <div id="sidebar-overlay" class="sidebar-overlay"></div>
 
-    <!-- Thanh điều hướng bên trái -->
-    <aside id="sidebar" class="sidebar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <img src="logo.svg" alt="ZeraSalon" class="brand-logo" />
-        </div>
-        <div class="brand-text">
-          <div class="brand-name" id="sidebar-salon-name">ZeraSalon</div>
-          <div class="brand-sub">Quản lý Salon &amp; Spa</div>
-        </div>
-      </div>
-
-      <nav class="nav" aria-label="Điều hướng chính">
-        <button class="nav-item active" data-view="dashboard">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
-          <span>Tổng quan</span>
-        </button>
-        <button class="nav-item" data-view="appointments">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span>Lịch hẹn</span>
-          <span class="nav-badge" id="badge-appointments">0</span>
-        </button>
-        <button class="nav-item" data-view="pos">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-          <span>Thu ngân (POS)</span>
-        </button>
-        <button class="nav-item" data-view="services">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/></svg>
-          <span>Dịch vụ</span>
-        </button>
-        <button class="nav-item" data-view="customers">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Khách hàng</span>
-        </button>
-        <button class="nav-item" data-view="staff">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
-          <span>Nhân viên</span>
-        </button>
-        <button class="nav-item" data-view="inventory">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-          <span>Kho sản phẩm</span>
-          <span class="nav-badge warn" id="badge-lowstock">0</span>
-        </button>
-        <button class="nav-item" data-view="invoices">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg>
-          <span>Hóa đơn &amp; Báo cáo</span>
-        </button>
-        <button class="nav-item" data-view="reviews">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          <span>Đánh giá</span>
-        </button>
+  <!-- Thanh điều hướng -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="nav-brand">
+        <img src="logo.svg" alt="ZeraSalon Logo" />
+        <span class="nav-brand-name">ZeraSalon</span>
+      </a>
+      <nav class="nav-links" aria-label="Điều hướng">
+        <a href="#van-de">Giải pháp</a>
+        <a href="#tinh-nang">Tính năng</a>
+        <a href="#app-nhan-vien">App Nhân viên</a>
+        <a href="#bang-gia">Bảng giá</a>
+        <a href="#hoi-dap">Hỏi đáp</a>
       </nav>
-
-      <div class="sidebar-footer">
-        <div class="user-session-box" id="sidebar-user-box"></div>
-        <button class="nav-item subtle" id="btn-open-security">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>Bảo mật &amp; Tài khoản</span>
-        </button>
-        <button class="nav-item subtle" id="btn-open-settings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span>Cài đặt Salon</span>
-        </button>
-        <div class="store-meta" id="sidebar-date"></div>
+      <div class="nav-actions">
+        <a href="nhanvien.html" class="btn btn-outline-light btn-sm">App Nhân viên</a>
+        <a href="quanly.html" class="btn btn-gold btn-sm">Đăng nhập / Dùng thử</a>
       </div>
-    </aside>
+    </div>
+  </header>
 
-    <!-- Nội dung chính -->
-    <div class="main-area">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button id="btn-menu" class="icon-btn mobile-only" aria-label="Mở menu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-          </button>
-          <div>
-            <h1 id="page-title" class="page-title">Tổng quan</h1>
-            <p id="page-subtitle" class="page-subtitle">Theo dõi hoạt động kinh doanh hôm nay</p>
+  <!-- Hero Section -->
+  <section id="top" class="hero">
+    <div class="container hero-grid">
+      <div>
+        <div class="hero-badge">✦ Nền tảng quản lý Salon Tóc &amp; Spa 100% Tiếng Việt</div>
+        <h1>Vận hành Salon chuyên nghiệp — <span>Chốt bill siêu nhanh, lương thưởng minh bạch</span></h1>
+        <p class="hero-desc">
+          Từ đặt lịch hẹn, thu ngân POS đa hóa đơn song song, quản lý thẻ buổi (10 tặng 2), tự động tính hoa hồng 2–4 thợ cùng làm cho đến ứng dụng xem lương riêng cho nhân viên. Tất cả trong 1 nền tảng duy nhất.
+        </p>
+        <div class="hero-ctas">
+          <a href="quanly.html" class="btn btn-gold">Dùng thử miễn phí 14 ngày →</a>
+          <a href="nhanvien.html" class="btn btn-outline-light">Xem thử App Nhân viên</a>
+        </div>
+        <div class="hero-trust">
+          <span>✓ Không cần cài đặt phần mềm</span>
+          <span>✓ Chạy mượt điện thoại &amp; máy tính</span>
+          <span>✓ Đồng bộ đám mây bảo mật</span>
+        </div>
+      </div>
+
+      <!-- Mô phỏng trực quan App Chủ Salon + App Nhân viên -->
+      <div class="mockup-stage">
+        <div class="mock-browser">
+          <div class="mock-bar">
+            <div class="mock-dots"><i style="background:#ef6b6b"></i><i style="background:#f5c25b"></i><i style="background:#38c172"></i></div>
+            <span>zerasalon.ap.vn · Tổng quan hôm nay</span>
+            <span>🔒 SSL</span>
+          </div>
+          <div class="mock-body">
+            <div class="mock-kpis">
+              <div class="mock-kpi"><small>Thực thu hôm nay</small><strong>8.450.000 đ</strong></div>
+              <div class="mock-kpi"><small>Lịch hẹn</small><strong>18 khách</strong></div>
+              <div class="mock-kpi"><small>Đánh giá Salon</small><strong style="color:#d98a1b">4.9 ★</strong></div>
+            </div>
+            <div class="mock-chart-card">
+              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700">
+                <span>Doanh thu 7 ngày gần nhất</span>
+                <span style="color:var(--primary)">+24% so tuần trước</span>
+              </div>
+              <div class="mock-bars">
+                <span style="height:48%"></span>
+                <span style="height:64%"></span>
+                <span style="height:55%"></span>
+                <span style="height:78%"></span>
+                <span style="height:70%"></span>
+                <span style="height:88%"></span>
+                <span class="hl" style="height:96%"></span>
+              </div>
+            </div>
           </div>
         </div>
-        <div class="topbar-actions" id="topbar-actions">
-          <button class="btn btn-secondary" id="quick-lock-screen" title="Khóa màn hình bảo vệ dữ liệu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <span>Khóa máy</span>
-          </button>
-          <button class="btn btn-secondary" id="quick-new-appointment">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span>Đặt lịch mới</span>
-          </button>
-          <button class="btn btn-primary" id="quick-new-pos">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/></svg>
-            <span>Tạo hóa đơn</span>
-          </button>
+
+        <div class="mock-phone">
+          <div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700">
+            <img src="logo.svg" alt="" style="width:24px;height:24px;border-radius:6px" />
+            <span>App Nhân viên</span>
+          </div>
+          <div class="mock-phone-card">
+            <div style="font-size:10.5px;opacity:.85">Hoa hồng hôm nay</div>
+            <div style="font-size:20px;font-weight:800;margin:2px 0">+ 485.000 đ</div>
+            <div style="font-size:10.5px;opacity:.9">5 hóa đơn · 7 dịch vụ &amp; SP</div>
+          </div>
+          <div style="margin-top:8px">
+            <div class="mock-phone-row"><span>Nhuộm nâu lạnh</span><strong>+ 142.500 đ</strong></div>
+            <div class="mock-phone-row"><span>Cắt nữ thiết kế</span><strong>+ 55.000 đ</strong></div>
+            <div class="mock-phone-row"><span>Dầu gội Keratin</span><strong>+ 73.500 đ</strong></div>
+          </div>
         </div>
-      </header>
-
-      <main id="view-container" class="view-container"></main>
-    </div>
-  </div>
-
-  <!-- Hộp thoại Modal dùng chung -->
-  <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card" id="modal-card">
-      <div class="modal-header">
-        <h2 id="modal-title">Tiêu đề</h2>
-        <button class="icon-btn" id="modal-close" aria-label="Đóng hộp thoại">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
       </div>
-      <div class="modal-body" id="modal-body"></div>
-      <div class="modal-footer" id="modal-footer"></div>
     </div>
-  </div>
+  </section>
 
-  <!-- Ngăn kéo chi tiết khách hàng -->
-  <div id="drawer-root" class="drawer-backdrop hidden" aria-modal="true">
-    <div class="drawer-panel">
-      <div class="modal-header">
-        <h2 id="drawer-title">Chi tiết khách hàng</h2>
-        <button class="icon-btn" id="drawer-close" aria-label="Đóng">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
+  <!-- Chỉ số nổi bật -->
+  <section class="stats-strip">
+    <div class="container stats-grid">
+      <div><div class="stat-num">10 Bill</div><div class="stat-label">Mở thanh toán song song cùng lúc</div></div>
+      <div><div class="stat-num">100%</div><div class="stat-label">Tự động tính hoa hồng 2–4 thợ cùng làm</div></div>
+      <div><div class="stat-num">8 Sheet</div><div class="stat-label">Xuất toàn bộ sổ sách ra 1 file Excel</div></div>
+      <div><div class="stat-num">4 Vai trò</div><div class="stat-label">Phân quyền chặt chẽ, bảo vệ tệp khách</div></div>
+    </div>
+  </section>
+
+  <!-- 4 Nỗi đau của Chủ Salon -->
+  <section id="van-de" class="section">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-eyebrow">Giải quyết đúng nỗi đau thực tế</span>
+        <h2>Chủ Salon không còn phải đau đầu mỗi cuối ngày</h2>
+        <p>Được thiết kế sát quy trình vận hành thực tế của salon tóc &amp; spa tại Việt Nam.</p>
       </div>
-      <div class="drawer-body" id="drawer-body"></div>
+      <div class="pain-grid">
+        <div class="pain-card">
+          <span class="pain-tag">Giờ cao điểm</span>
+          <h3>Nhiều khách thanh toán 1 lúc</h3>
+          <p>Khách A đang chờ quét QR chuyển khoản, khách B cần trả tiền mặt ngay dễ gây nhầm bill.</p>
+          <div class="pain-fix">→ POS đa tab: mở 10 hóa đơn song song, không bao giờ mất bill dở.</div>
+        </div>
+        <div class="pain-card">
+          <span class="pain-tag">Thẻ liệu trình</span>
+          <h3>Bán gói 10 tặng 2 bị tính sai hoa hồng</h3>
+          <p>Tính hoa hồng theo giá lẻ thì chủ thiệt, tính 0đ thì thợ không muốn làm cho khách thẻ.</p>
+          <div class="pain-fix">→ Tự chia đơn giá bình quân gói thẻ, công bằng tuyệt đối.</div>
+        </div>
+        <div class="pain-card">
+          <span class="pain-tag">Nhiều thợ làm chung</span>
+          <h3>2–3 thợ cùng làm 1 khách</h3>
+          <p>Thợ chính cắt, thợ phụ vào thuốc, chuyên viên gội — ghi sổ tay cuối tháng dễ sai sót.</p>
+          <div class="pain-fix">→ Chọn nhiều thợ trên 1 bill, tự tính đúng % hoa hồng từng người.</div>
+        </div>
+        <div class="pain-card">
+          <span class="pain-tag">Bảo mật dữ liệu</span>
+          <h3>Sợ lộ tệp khách &amp; sửa hóa đơn</h3>
+          <p>Lễ tân xem được bảng lương, xóa hóa đơn hoặc tải danh sách SĐT khách hàng mang đi.</p>
+          <div class="pain-fix">→ Phân quyền 4 cấp, ẩn SĐT trên App thợ, lưu nhật ký mọi thao tác.</div>
+        </div>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <!-- Thông báo nhanh (Toast) -->
-  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <!-- 6 Tính năng cốt lõi -->
+  <section id="tinh-nang" class="section alt">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-eyebrow">Hệ sinh thái đầy đủ</span>
+        <h2>Mọi công cụ Salon cần — Gọn trong 1 màn hình</h2>
+        <p>Giao diện tiếng Việt trực quan, lễ tân mới chỉ cần 5 phút làm quen là sử dụng thành thạo.</p>
+      </div>
+      <div class="feat-grid">
+        <div class="feat-card">
+          <div class="feat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>
+          <h3>Thu ngân POS siêu tốc</h3>
+          <p>Tìm nhanh khách theo tên/SĐT, nhập tiền tự tách dấu phẩy, hỗ trợ đa hóa đơn chờ và in phiếu chuyên nghiệp.</p>
+          <ul class="feat-list">
+            <li>Mở tối đa 10 hóa đơn song song</li>
+            <li>Chống bán âm kho giữa các hóa đơn chờ</li>
+            <li>Xóa hóa đơn tự hoàn kho, hoàn thẻ &amp; hoàn buổi</li>
+          </ul>
+        </div>
 
-  <!-- Cổng Đăng nhập / Đăng ký Đa Chủ Salon & Màn hình Khóa -->
-  <div id="auth-gate" class="auth-gate hidden"></div>
+        <div class="feat-card">
+          <div class="feat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
+          <h3>Lịch hẹn &amp; Bảng theo thợ</h3>
+          <p>Quản lý lịch đặt theo khung giờ từng thợ, nắm rõ trạng thái chờ xác nhận, đang phục vụ hay hoàn thành.</p>
+          <ul class="feat-list">
+            <li>Chuyển từ lịch hẹn sang POS trong 1 click</li>
+            <li>Tự tính tổng thời lượng &amp; tạm tính dịch vụ</li>
+            <li>Lưu ghi chú sở thích tóc &amp; nhãn lưu ý khách</li>
+          </ul>
+        </div>
 
-  <!-- Vùng in hóa đơn -->
-  <div id="print-area" class="print-area"></div>
+        <div class="feat-card">
+          <div class="feat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></div>
+          <h3>Thẻ trả trước &amp; Thẻ buổi</h3>
+          <p>Chăm sóc khách quen với hạng thành viên, ví nạp tiền trả trước và gói thẻ cắt/gội 5 lần, 10 tặng 2.</p>
+          <ul class="feat-list">
+            <li>Tự động ghi nhận doanh thu khi bán/nạp thẻ</li>
+            <li>Khóa thanh toán nếu số dư thẻ không đủ</li>
+            <li>Báo cáo tách bạch Thực thu &amp; Trừ thẻ TV</li>
+          </ul>
+        </div>
 
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="data.js"></script>
-  <script src="supabase-config.js"></script>
-  <script src="security.js"></script>
-  <script src="app.js"></script>
+        <div class="feat-card">
+          <div class="feat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
+          <h3>Bảng lương tháng tự động</h3>
+          <p>Chấm công theo ngày công chuẩn, tổng hợp hoa hồng tháng, thưởng KPI, tạm ứng, khấu trừ và chốt trả lương.</p>
+          <ul class="feat-list">
+            <li>Khóa số liệu sau khi trả lương (chống lệch lịch sử)</li>
+            <li>In phiếu lương kèm bảng kê từng hóa đơn</li>
+            <li>Xuất bảng lương tháng ra Excel chuẩn cột</li>
+          </ul>
+        </div>
+
+        <div class="feat-card">
+          <div class="feat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></div>
+          <h3>Kho sản phẩm &amp; Đánh giá 3 chiều</h3>
+          <p>Quản lý nhóm hàng (Thuốc nhuộm, Uốn ép, Hàng vào/ra), tự tạo mã SKU, đơn vị tính ngành tóc và đánh giá sao.</p>
+          <ul class="feat-list">
+            <li>Cảnh báo sản phẩm sắp hết / hết hàng</li>
+            <li>Đánh giá 1–5★ cho Salon, Nhân viên &amp; Khách hàng</li>
+            <li>Xuất toàn bộ dữ liệu Salon ra 1 file Excel 8 sheet</li>
+          </ul>
+        </div>
+
+        <div class="feat-card">
+          <div class="feat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <h3>Bảo mật đa Chủ Salon chuẩn SaaS</h3>
+          <p>Mỗi Chủ Salon có không gian dữ liệu đám mây tách biệt tuyệt đối, mã hóa mật khẩu và khóa chống dò mật khẩu.</p>
+          <ul class="feat-list">
+            <li>Phân quyền 4 vai trò: Chủ, Thu ngân, Thợ chính, Thợ phụ</li>
+            <li>Khóa màn hình nhanh &amp; tự khóa khi rời máy</li>
+            <li>Nhật ký hoạt động &amp; Mã khôi phục mật khẩu riêng</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Spotlight App Nhân viên -->
+  <section id="app-nhan-vien" class="section">
+    <div class="container">
+      <div class="spotlight">
+        <div>
+          <span class="hero-badge" style="margin-bottom:8px">✦ Điểm khác biệt vượt trội</span>
+          <h2>Ứng dụng dành riêng cho Nhân viên — Minh bạch từng đồng hoa hồng</h2>
+          <p>Thợ chính và thợ phụ đăng nhập trực tiếp trên điện thoại cá nhân để theo dõi thu nhập mỗi ngày, tạo động lực làm việc mà vẫn giữ kín tuyệt đối thông tin kinh doanh của Chủ Salon.</p>
+          <div class="spot-points">
+            <div class="spot-point">
+              <span>💰</span>
+              <div><strong>Hoa hồng theo từng ngày &amp; từng món</strong>Xem ngay hôm nay làm mấy bill, dịch vụ nào, sản phẩm nào và nhận bao nhiêu tiền hoa hồng.</div>
+            </div>
+            <div class="spot-point">
+              <span>🛡️</span>
+              <div><strong>Bảo vệ tệp khách hàng tuyệt đối</strong>Số điện thoại khách tự động che dạng <code>0987 *** 233</code>; nhân viên chỉ thấy lịch &amp; lương của riêng mình.</div>
+            </div>
+            <div class="spot-point">
+              <span>⚡</span>
+              <div><strong>Đồng bộ thời gian thực</strong>Thu ngân chốt bill tại quầy xong, điện thoại nhân viên tự động nhảy hoa hồng ngay lập tức.</div>
+            </div>
+          </div>
+          <a href="nhanvien.html" class="btn btn-gold">Mở Cổng Nhân viên →</a>
+        </div>
+
+        <div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:18px;padding:24px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+            <div style="display:flex;align-items:center;gap:10px">
+              <img src="logo.svg" alt="" style="width:34px;height:34px;border-radius:9px" />
+              <div>
+                <div style="font-weight:700">Nguyễn Minh Tuấn</div>
+                <div style="font-size:12px;color:#9dcbb6">Thợ chính · Hoa hồng 25%</div>
+              </div>
+            </div>
+            <span style="background:rgba(240,190,79,0.2);color:#f9dc8b;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700">★ 5.0</span>
+          </div>
+          <div style="background:linear-gradient(135deg,#229264,#115539);border-radius:14px;padding:18px;margin-bottom:14px">
+            <div style="font-size:12px;opacity:.85">Thực lĩnh Tháng 12</div>
+            <div style="font-size:28px;font-weight:800;margin:4px 0">14.680.000 đ</div>
+            <div style="font-size:12px;opacity:.9">26/26 công · Lương cứng 9tr + Hoa hồng 4,88tr + Phụ cấp 800k</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+            <div style="display:flex;justify-content:space-between;padding:8px 10px;background:rgba(255,255,255,0.06);border-radius:8px">
+              <span><strong style="color:#86e5b8">[Dịch vụ]</strong> Balayage nghệ thuật</span>
+              <strong>+ 412.500 đ</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:8px 10px;background:rgba(255,255,255,0.06);border-radius:8px">
+              <span><strong style="color:#92ccf8">[Sản phẩm]</strong> Tinh dầu Moroccan 100ml</span>
+              <strong>+ 195.000 đ</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:8px 10px;background:rgba(255,255,255,0.06);border-radius:8px">
+              <span><strong style="color:#86e5b8">[Dịch vụ]</strong> Cắt nữ thiết kế (Thẻ buổi)</span>
+              <strong>+ 47.500 đ</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bảng giá -->
+  <section id="bang-gia" class="section alt">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-eyebrow">Chi phí minh bạch</span>
+        <h2>Đầu tư nhỏ — Hiệu quả quản lý vượt trội</h2>
+        <p>Bắt đầu dùng thử hoàn toàn miễn phí, không ràng buộc thẻ ngân hàng.</p>
+      </div>
+      <div class="price-grid">
+        <div class="price-card">
+          <div class="price-name">Dùng thử</div>
+          <div class="price-sub">Trải nghiệm đầy đủ mọi tính năng cho Salon mới</div>
+          <div class="price-val">0 đ <small>/ 14 ngày</small></div>
+          <ul class="feat-list">
+            <li>Toàn bộ tính năng Quản trị &amp; POS</li>
+            <li>App Nhân viên không giới hạn tài khoản</li>
+            <li>Lưu trữ đám mây tách biệt riêng</li>
+            <li>Xuất toàn bộ dữ liệu Excel (.xlsx)</li>
+          </ul>
+          <a href="quanly.html" class="btn btn-outline">Bắt đầu dùng thử</a>
+        </div>
+
+        <div class="price-card featured">
+          <span class="price-ribbon">Phổ biến nhất</span>
+          <div class="price-name">Gói Chuyên Nghiệp</div>
+          <div class="price-sub">Phù hợp cho mọi Salon Tóc, Barber &amp; Spa</div>
+          <div class="price-val">199.000 đ <small>/ tháng</small></div>
+          <ul class="feat-list">
+            <li>Không giới hạn hóa đơn, khách hàng &amp; lịch hẹn</li>
+            <li>POS đa hóa đơn song song &amp; chia hoa hồng nhiều thợ</li>
+            <li>Thẻ trả trước, Thẻ buổi (mua 10 tặng 2)</li>
+            <li>Bảng lương tháng &amp; App riêng cho nhân viên</li>
+            <li>Sao lưu dữ liệu tự động &amp; hỗ trợ ưu tiên</li>
+          </ul>
+          <a href="quanly.html" class="btn btn-primary">Đăng ký sử dụng ngay</a>
+        </div>
+
+        <div class="price-card">
+          <div class="price-name">Gói Trọn Năm</div>
+          <div class="price-sub">Tiết kiệm ngay 2 tháng cước phí mỗi năm</div>
+          <div class="price-val">1.990.000 đ <small>/ năm</small></div>
+          <ul class="feat-list">
+            <li>Đầy đủ 100% tính năng Gói Chuyên Nghiệp</li>
+            <li>Tặng thêm 2 tháng sử dụng miễn phí</li>
+            <li>Hỗ trợ nhập bảng giá &amp; hướng dẫn 1-1 cho lễ tân</li>
+            <li>Ưu tiên cập nhật tính năng mới sớm nhất</li>
+          </ul>
+          <a href="quanly.html" class="btn btn-outline">Chọn Gói Trọn Năm</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Đánh giá khách hàng -->
+  <section class="section">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-eyebrow">Chủ Salon tin dùng</span>
+        <h2>Được đánh giá cao bởi các chủ tiệm thực chiến</h2>
+      </div>
+      <div class="testi-grid">
+        <div class="testi-card">
+          <div class="testi-stars">★★★★★</div>
+          <p>“Cuối tuần tiệm đông 4–5 khách ra quầy cùng lúc, nhờ mở nhiều tab hóa đơn song song mà thu ngân không bao giờ bị rối hay tính nhầm tiền nữa.”</p>
+          <div class="testi-author">Chị Minh Thư</div>
+          <div class="testi-role">Chủ Hair Salon · Quận 3, TP.HCM</div>
+        </div>
+        <div class="testi-card">
+          <div class="testi-stars">★★★★★</div>
+          <p>“Thích nhất là App Nhân viên. Mấy bạn thợ tự mở điện thoại xem hoa hồng từng ngày, cuối tháng chốt lương nhẹ nhàng, không ai thắc mắc một đồng nào.”</p>
+          <div class="testi-author">Anh Hoàng Long</div>
+          <div class="testi-role">Chủ Barber &amp; Hair Studio · Hà Nội</div>
+        </div>
+        <div class="testi-card">
+          <div class="testi-stars">★★★★★</div>
+          <p>“Tiệm mình bán rất nhiều thẻ gội 10 tặng 2. ZeraSalon tự chia đơn giá gói để tính hoa hồng cực chuẩn, lại phân quyền chặn lễ tân xuất danh sách SĐT khách nên rất yên tâm.”</p>
+          <div class="testi-author">Chị Thanh Ngọc</div>
+          <div class="testi-role">Chủ Dưỡng Sinh Spa · Đà Nẵng</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="hoi-dap" class="section alt">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-eyebrow">Câu hỏi thường gặp</span>
+        <h2>Giải đáp nhanh cho Chủ Salon</h2>
+      </div>
+      <div class="faq-list">
+        <div class="faq-item open">
+          <button type="button" class="faq-q"><span>Có cần cài phần mềm lên máy tính hay mua máy POS đắt tiền không?</span><span class="faq-plus">+</span></button>
+          <div class="faq-a">Không cần. ZeraSalon chạy trực tiếp trên trình duyệt Chrome / Safari của mọi máy tính, iPad và điện thoại. Bạn cũng có thể bấm "Thêm vào màn hình chính" để dùng như một ứng dụng di động thực thụ.</div>
+        </div>
+        <div class="faq-item">
+          <button type="button" class="faq-q"><span>Dữ liệu khách hàng của Salon tôi có bị lộ cho người khác không?</span><span class="faq-plus">+</span></button>
+          <div class="faq-a">Tuyệt đối không. Mỗi Chủ Salon có không gian dữ liệu tách biệt hoàn toàn trên máy chủ đám mây bảo mật SSL. Mật khẩu được băm mã hóa SHA-256 + Salt, và App Nhân viên tự động che bớt số điện thoại khách hàng.</div>
+        </div>
+        <div class="faq-item">
+          <button type="button" class="faq-q"><span>Nếu 2 hoặc 3 nhân viên cùng làm 1 khách thì tính hoa hồng thế nào?</span><span class="faq-plus">+</span></button>
+          <div class="faq-a">Ngay trên hóa đơn thu ngân, bạn bấm "+ Thêm thợ" để chọn tất cả nhân viên cùng tham gia. Hệ thống tự động tính hoa hồng cho từng người theo đúng % hoa hồng đã cài sẵn và đồng bộ ngay về bảng lương &amp; App Nhân viên của mỗi người.</div>
+        </div>
+        <div class="faq-item">
+          <button type="button" class="faq-q"><span>Tôi có thể xuất toàn bộ dữ liệu ra file Excel để lưu riêng không?</span><span class="faq-plus">+</span></button>
+          <div class="faq-a">Có. Chỉ với 1 cú click "Xuất toàn bộ Excel", Chủ Salon tải về ngay file .xlsx gồm đủ 8 sheet (Hóa đơn, Lịch hẹn, Khách hàng, Dịch vụ, Nhân viên, Bảng lương, Kho sản phẩm, Đánh giá) với đầy đủ từng cột và định dạng số chuẩn.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Final CTA -->
+  <section class="section">
+    <div class="container">
+      <div class="cta-box">
+        <img src="logo.svg" alt="ZeraSalon" style="width:58px;height:58px;border-radius:15px;margin:0 auto 14px;display:block;box-shadow:0 10px 24px rgba(0,0,0,0.28)" />
+        <h2>Sẵn sàng nâng tầm Salon của bạn ngay hôm nay?</h2>
+        <p>Tạo tài khoản Chủ Salon trắng sạch chỉ trong 30 giây — miễn phí trải nghiệm 14 ngày đầy đủ tính năng.</p>
+        <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap">
+          <a href="quanly.html" class="btn btn-gold">Đăng ký miễn phí ngay →</a>
+          <a href="nhanvien.html" class="btn btn-outline-light">Vào App Nhân viên</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container">
+      <div class="footer-inner">
+        <div style="display:flex;align-items:center;gap:10px;color:#fff">
+          <img src="logo.svg" alt="ZeraSalon" style="width:32px;height:32px;border-radius:8px" />
+          <div>
+            <div style="font-family:'Playfair Display',Georgia,serif;font-size:18px;font-weight:700">ZeraSalon</div>
+            <div style="font-size:12px;color:#9dcbb6">Nền tảng quản lý Salon Tóc &amp; Spa chuẩn thương mại</div>
+          </div>
+        </div>
+        <div class="footer-links">
+          <a href="quanly.html">Trang Quản trị</a>
+          <a href="nhanvien.html">App Nhân viên</a>
+          <a href="#tinh-nang">Tính năng</a>
+          <a href="#bang-gia">Bảng giá</a>
+        </div>
+      </div>
+      <div style="text-align:center;margin-top:18px;font-size:12.5px;color:#7fa392">
+        © 2026 ZeraSalon. Bảo lưu mọi quyền.
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll('.faq-q').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = btn.closest('.faq-item');
+        const wasOpen = item.classList.contains('open');
+        document.querySelectorAll('.faq-item').forEach((el) => el.classList.remove('open'));
+        if (!wasOpen) item.classList.add('open');
+      });
+    });
+  </script>
 </body>
 </html>
