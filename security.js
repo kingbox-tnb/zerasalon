@@ -417,9 +417,36 @@
     return { ok: true, tenant: matchedTenant, user: matchedUser };
   }
 
-  async function registerSalon({ salonCode = '', salonName, ownerName, phone = '', username, password }) {
+  async function sendEmailOtp({ email, purpose = 'register', salonName = '' }) {
+    const res = await fetch('/api/send-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, purpose, salonName }),
+    });
+    const data = await res.json().catch(() => ({ ok: false, error: 'Lỗi kết nối máy chủ gửi Email.' }));
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || 'Không gửi được mã xác thực Email.' };
+    }
+    return { ok: true, token: data.token, expiresInMinutes: data.expiresInMinutes || 10 };
+  }
+
+  async function verifyEmailOtp({ email, code, purpose = 'register', token }) {
+    const res = await fetch('/api/verify-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code, purpose, token }),
+    });
+    const data = await res.json().catch(() => ({ ok: false, error: 'Lỗi kiểm tra mã OTP.' }));
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || 'Mã xác thực không đúng hoặc đã hết hạn.' };
+    }
+    return { ok: true };
+  }
+
+  async function registerSalon({ salonCode = '', salonName, ownerName, phone = '', email = '', username, password }) {
     const reg = await ensureDefaultTenant();
     const uname = normalizeUsername(username);
+    const cleanEmail = String(email || '').trim().toLowerCase();
     const autoSlug = String(salonCode || uname || salonName || '')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -438,11 +465,17 @@
     if (reg.tenants.some((t) => (t.users || []).some((u) => normalizeUsername(u.username) === uname))) {
       return { ok: false, error: `Tên đăng nhập "${uname}" đã được sử dụng.` };
     }
+    if (cleanEmail && reg.tenants.some((t) => (t.users || []).some((u) => String(u.email || '').toLowerCase() === cleanEmail))) {
+      return { ok: false, error: `Email "${cleanEmail}" đã được đăng ký cho một Salon khác.` };
+    }
     if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
       try {
         const cloudList = await window.ZeraCloud.fetchAllTenants();
         if (cloudList.some((t) => (t.users || []).some((u) => normalizeUsername(u.username) === uname))) {
           return { ok: false, error: `Tên đăng nhập "${uname}" đã tồn tại trên hệ thống.` };
+        }
+        if (cleanEmail && cloudList.some((t) => (t.users || []).some((u) => String(u.email || '').toLowerCase() === cleanEmail))) {
+          return { ok: false, error: `Email "${cleanEmail}" đã tồn tại trên hệ thống.` };
         }
       } catch (_) {}
     }
@@ -471,6 +504,7 @@
           id: 'u_owner',
           username: uname,
           displayName: ownerName.trim(),
+          email: cleanEmail,
           role: 'owner',
           linkedStaffId: '',
           salt,
@@ -565,6 +599,72 @@
     saveRegistry(reg);
     syncTenantToCloud(matchedTenant);
     return { ok: true, newRecoveryCode: nextRecovery };
+  }
+
+  async function findOwnerByEmail(email) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail) return null;
+    const reg = await ensureDefaultTenant();
+    if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
+      try {
+        const cloudList = await window.ZeraCloud.fetchAllTenants();
+        if (Array.isArray(cloudList) && cloudList.length > 0) {
+          cloudList.forEach((ct) => {
+            const idx = reg.tenants.findIndex((t) => t.id === ct.id);
+            if (idx >= 0) reg.tenants[idx] = ct;
+            else reg.tenants.push(ct);
+          });
+          saveRegistry(reg);
+        }
+      } catch (_) {}
+    }
+    for (const t of reg.tenants) {
+      if (t.id === '__zera_master_auth__' || t.id === '__zera_sepay_config__') continue;
+      const u = (t.users || []).find((x) => x.role === 'owner' && String(x.email || '').toLowerCase() === cleanEmail);
+      if (u) return { tenant: t, user: u };
+    }
+    return null;
+  }
+
+  async function resetOwnerPasswordByEmail({ email, newPassword }) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || String(newPassword || '').length < 4) {
+      return { ok: false, error: 'Nhập đầy đủ Email và mật khẩu mới (>= 4 ký tự).' };
+    }
+    const found = await findOwnerByEmail(cleanEmail);
+    if (!found) {
+      return { ok: false, error: 'Không tìm thấy tài khoản Chủ Salon nào gắn với Email này.' };
+    }
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === found.tenant.id);
+    const user = tenant && (tenant.users || []).find((u) => u.id === found.user.id);
+    if (!tenant || !user) return { ok: false, error: 'Không tìm thấy tài khoản.' };
+    user.salt = randomSalt();
+    user.passwordHash = await hashPassword(newPassword, user.salt);
+    saveRegistry(reg);
+    if (window.ZeraCloud && window.ZeraCloud.isEnabled()) {
+      try {
+        await window.ZeraCloud.upsertTenant(tenant);
+      } catch (_) {}
+    }
+    return { ok: true, username: user.username, salonName: tenant.salonName };
+  }
+
+  function updateOwnerEmail(email) {
+    const ctx = getCurrentContext();
+    if (!ctx || ctx.user.role !== 'owner') return { ok: false, error: 'Chỉ Chủ Salon mới được cập nhật Email.' };
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Địa chỉ Email không hợp lệ.' };
+    }
+    const reg = loadRegistry();
+    const tenant = reg.tenants.find((t) => t.id === ctx.tenant.id);
+    const user = tenant && (tenant.users || []).find((u) => u.id === ctx.user.id);
+    if (!tenant || !user) return { ok: false, error: 'Không tìm thấy tài khoản.' };
+    user.email = cleanEmail;
+    saveRegistry(reg);
+    logAudit(`Cập nhật Email bảo mật: ${cleanEmail}`);
+    return { ok: true, email: cleanEmail };
   }
 
   async function regenerateRecoveryCode() {
@@ -728,6 +828,11 @@
     generateRecoveryCode,
     checkLockoutMessage,
     recordLoginAttempt,
+    sendEmailOtp,
+    verifyEmailOtp,
+    findOwnerByEmail,
+    resetOwnerPasswordByEmail,
+    updateOwnerEmail,
     resetOwnerPasswordWithRecovery,
     regenerateRecoveryCode,
     resetSubUserPassword,

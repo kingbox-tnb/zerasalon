@@ -5194,7 +5194,7 @@
                 </div>
               </form>`
             : mode === 'register'
-            ? `<form id="register-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
+            ? `<form id="register-form" class="form-grid" style="grid-template-columns:1fr;gap:11px">
                 <div class="form-group">
                   <label class="form-label">Tên Salon</label>
                   <input class="input" id="f-rg-name" placeholder="Ví dụ: Salon Minh Anh" required />
@@ -5208,6 +5208,17 @@
                   <input class="input" id="f-rg-phone" placeholder="0901 234 567" />
                 </div>
                 <div class="form-group">
+                  <label class="form-label">Email xác thực *</label>
+                  <div style="display:flex;gap:8px">
+                    <input type="email" class="input" id="f-rg-email" placeholder="tenban@gmail.com" required style="flex:1;min-width:0" />
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-rg-send-otp" style="white-space:nowrap">Gửi mã</button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Mã xác thực Email (6 số) *</label>
+                  <input class="input" id="f-rg-otp" inputmode="numeric" maxlength="6" placeholder="Nhập 6 số gửi về email" required />
+                </div>
+                <div class="form-group">
                   <label class="form-label">Tên đăng nhập</label>
                   <input class="input" id="f-rg-user" placeholder="Viết liền không dấu" required />
                 </div>
@@ -5219,19 +5230,41 @@
                   </div>
                 </div>
                 <div id="auth-err" class="alert-inline error hidden" style="margin-top:0"></div>
-                <button type="submit" class="btn btn-primary btn-full" style="height:44px;font-size:15px">Tạo tài khoản</button>
+                <div id="auth-ok" class="alert-inline info hidden" style="margin-top:0"></div>
+                <button type="submit" class="btn btn-primary btn-full" id="btn-rg-submit" style="height:44px;font-size:15px">Xác minh &amp; Tạo tài khoản</button>
               </form>`
-            : `<form id="forgot-form" class="form-grid" style="grid-template-columns:1fr;gap:13px">
+            : `<form id="forgot-form" class="form-grid" style="grid-template-columns:1fr;gap:12px">
                 <div class="fw-600" style="font-size:15px">Khôi phục mật khẩu</div>
-                <div class="text-small text-muted">Chủ Salon nhập <strong>Mã khôi phục</strong> đã lưu khi đăng ký. Nhân viên vui lòng liên hệ Chủ Salon để cấp lại mật khẩu.</div>
-                <div class="form-group">
-                  <label class="form-label">Tên đăng nhập Chủ Salon</label>
-                  <input class="input" id="f-fg-user" placeholder="Nhập tên đăng nhập" required />
+                <div class="segmented" style="width:100%">
+                  <button type="button" class="active" data-fg-method="email" style="flex:1">Qua Email (OTP)</button>
+                  <button type="button" data-fg-method="recovery" style="flex:1">Mã khôi phục</button>
                 </div>
-                <div class="form-group">
-                  <label class="form-label">Mã khôi phục</label>
-                  <input class="input" id="f-fg-code" placeholder="ZERA-XXXX-XXXX" required />
+
+                <div id="fg-panel-email" class="form-grid" style="grid-template-columns:1fr;gap:11px">
+                  <div class="form-group">
+                    <label class="form-label">Email đã đăng ký</label>
+                    <div style="display:flex;gap:8px">
+                      <input type="email" class="input" id="f-fg-email" placeholder="tenban@gmail.com" style="flex:1;min-width:0" />
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-fg-send-otp" style="white-space:nowrap">Gửi mã</button>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Mã xác thực 6 số</label>
+                    <input class="input" id="f-fg-otp" inputmode="numeric" maxlength="6" placeholder="Nhập 6 số trong email" />
+                  </div>
                 </div>
+
+                <div id="fg-panel-recovery" class="form-grid hidden" style="grid-template-columns:1fr;gap:11px">
+                  <div class="form-group">
+                    <label class="form-label">Tên đăng nhập Chủ Salon</label>
+                    <input class="input" id="f-fg-user" placeholder="Nhập tên đăng nhập" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Mã khôi phục</label>
+                    <input class="input" id="f-fg-code" placeholder="ZERA-XXXX-XXXX" />
+                  </div>
+                </div>
+
                 <div class="form-group">
                   <label class="form-label">Mật khẩu mới</label>
                   <div class="pass-wrap">
@@ -5240,7 +5273,8 @@
                   </div>
                 </div>
                 <div id="auth-err" class="alert-inline error hidden" style="margin-top:0"></div>
-                <button type="submit" class="btn btn-primary btn-full" style="height:44px">Đặt lại mật khẩu</button>
+                <div id="auth-ok" class="alert-inline info hidden" style="margin-top:0"></div>
+                <button type="submit" class="btn btn-primary btn-full" id="btn-fg-submit" style="height:44px">Đặt lại mật khẩu</button>
                 <button type="button" class="btn btn-secondary btn-full" data-auth-tab="login">Quay lại đăng nhập</button>
               </form>`
         }
@@ -5277,49 +5311,194 @@
       });
     }
 
+    function startOtpCooldown(btn) {
+      let sec = 60;
+      btn.disabled = true;
+      btn.textContent = `Gửi lại (${sec}s)`;
+      const t = setInterval(() => {
+        sec -= 1;
+        if (sec <= 0 || !document.body.contains(btn)) {
+          clearInterval(t);
+          btn.disabled = false;
+          btn.textContent = 'Gửi lại mã';
+        } else {
+          btn.textContent = `Gửi lại (${sec}s)`;
+        }
+      }, 1000);
+    }
+
     const regForm = gate.querySelector('#register-form');
     if (regForm) {
+      let regOtpToken = '';
+      const errEl = gate.querySelector('#auth-err');
+      const okEl = gate.querySelector('#auth-ok');
+      const sendBtn = gate.querySelector('#btn-rg-send-otp');
+
+      sendBtn.addEventListener('click', async () => {
+        errEl.classList.add('hidden');
+        okEl.classList.add('hidden');
+        const email = gate.querySelector('#f-rg-email').value.trim();
+        const salonName = gate.querySelector('#f-rg-name').value.trim();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          errEl.textContent = 'Vui lòng nhập địa chỉ Email hợp lệ trước khi gửi mã.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'Đang gửi...';
+        const res = await Sec.sendEmailOtp({ email, purpose: 'register', salonName });
+        if (!res.ok) {
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'Gửi mã';
+          errEl.textContent = res.error;
+          errEl.classList.remove('hidden');
+          return;
+        }
+        regOtpToken = res.token;
+        okEl.textContent = `Đã gửi mã xác thực 6 số về ${email}. Vui lòng kiểm tra hộp thư (kể cả mục Spam).`;
+        okEl.classList.remove('hidden');
+        startOtpCooldown(sendBtn);
+      });
+
       regForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        errEl.classList.add('hidden');
+        const email = gate.querySelector('#f-rg-email').value.trim();
+        const otpCode = gate.querySelector('#f-rg-otp').value.trim();
+        const submitBtn = gate.querySelector('#btn-rg-submit');
+        if (!regOtpToken) {
+          errEl.textContent = 'Vui lòng bấm "Gửi mã" để nhận mã xác thực 6 số qua Email trước.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Đang xác minh...';
+        const vRes = await Sec.verifyEmailOtp({ email, code: otpCode, purpose: 'register', token: regOtpToken });
+        if (!vRes.ok) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Xác minh & Tạo tài khoản';
+          errEl.textContent = vRes.error;
+          errEl.classList.remove('hidden');
+          return;
+        }
         const res = await Sec.registerSalon({
           salonName: gate.querySelector('#f-rg-name').value,
           ownerName: gate.querySelector('#f-rg-owner').value,
           phone: gate.querySelector('#f-rg-phone').value,
+          email,
           username: gate.querySelector('#f-rg-user').value,
           password: gate.querySelector('#f-rg-pass').value,
         });
         if (!res.ok) {
-          const errEl = gate.querySelector('#auth-err');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Xác minh & Tạo tài khoản';
           errEl.textContent = res.error;
           errEl.classList.remove('hidden');
           return;
         }
         bootTenantWorkspace();
-        if (res.recoveryCode) {
-          openModal({
-            title: 'Lưu lại Mã khôi phục mật khẩu',
-            bodyHTML: `
-              <div style="margin-bottom:12px">Đây là <strong>Mã khôi phục duy nhất</strong> dùng để lấy lại mật khẩu nếu bạn quên. Hãy chụp ảnh hoặc chép lại ngay:</div>
-              <div class="recovery-code-box">${esc(res.recoveryCode)}</div>
-            `,
-            footerHTML: `<button class="btn btn-primary" id="m-ok-rc">Tôi đã lưu mã này</button>`,
-            onOpen: (_, footer) => footer.querySelector('#m-ok-rc').addEventListener('click', closeModal),
-          });
-        }
+        showToast('Xác minh Email & tạo tài khoản Salon thành công!');
       });
     }
 
     const forgotForm = gate.querySelector('#forgot-form');
     if (forgotForm) {
+      let fgMethod = 'email';
+      let fgOtpToken = '';
+      const errEl = gate.querySelector('#auth-err');
+      const okEl = gate.querySelector('#auth-ok');
+      const panelEmail = gate.querySelector('#fg-panel-email');
+      const panelRec = gate.querySelector('#fg-panel-recovery');
+
+      gate.querySelectorAll('[data-fg-method]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          fgMethod = btn.dataset.fgMethod;
+          gate.querySelectorAll('[data-fg-method]').forEach((b) => b.classList.toggle('active', b === btn));
+          panelEmail.classList.toggle('hidden', fgMethod !== 'email');
+          panelRec.classList.toggle('hidden', fgMethod !== 'recovery');
+          errEl.classList.add('hidden');
+          okEl.classList.add('hidden');
+        });
+      });
+
+      const fgSendBtn = gate.querySelector('#btn-fg-send-otp');
+      fgSendBtn.addEventListener('click', async () => {
+        errEl.classList.add('hidden');
+        okEl.classList.add('hidden');
+        const email = gate.querySelector('#f-fg-email').value.trim();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          errEl.textContent = 'Vui lòng nhập Email đã đăng ký.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        fgSendBtn.disabled = true;
+        fgSendBtn.textContent = 'Đang kiểm tra...';
+        const found = await Sec.findOwnerByEmail(email);
+        if (!found) {
+          fgSendBtn.disabled = false;
+          fgSendBtn.textContent = 'Gửi mã';
+          errEl.textContent = 'Không tìm thấy tài khoản Chủ Salon nào dùng Email này.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        fgSendBtn.textContent = 'Đang gửi...';
+        const res = await Sec.sendEmailOtp({ email, purpose: 'reset', salonName: found.tenant.salonName });
+        if (!res.ok) {
+          fgSendBtn.disabled = false;
+          fgSendBtn.textContent = 'Gửi mã';
+          errEl.textContent = res.error;
+          errEl.classList.remove('hidden');
+          return;
+        }
+        fgOtpToken = res.token;
+        okEl.textContent = `Đã gửi mã xác thực 6 số về ${email} (Tài khoản: ${found.user.username}).`;
+        okEl.classList.remove('hidden');
+        startOtpCooldown(fgSendBtn);
+      });
+
       forgotForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        errEl.classList.add('hidden');
+        const newPassword = gate.querySelector('#f-fg-pass').value;
+        const submitBtn = gate.querySelector('#btn-fg-submit');
+
+        if (fgMethod === 'email') {
+          const email = gate.querySelector('#f-fg-email').value.trim();
+          const otpCode = gate.querySelector('#f-fg-otp').value.trim();
+          if (!fgOtpToken) {
+            errEl.textContent = 'Vui lòng bấm "Gửi mã" để nhận mã xác thực qua Email trước.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Đang xác minh...';
+          const vRes = await Sec.verifyEmailOtp({ email, code: otpCode, purpose: 'reset', token: fgOtpToken });
+          if (!vRes.ok) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Đặt lại mật khẩu';
+            errEl.textContent = vRes.error;
+            errEl.classList.remove('hidden');
+            return;
+          }
+          const res = await Sec.resetOwnerPasswordByEmail({ email, newPassword });
+          if (!res.ok) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Đặt lại mật khẩu';
+            errEl.textContent = res.error;
+            errEl.classList.remove('hidden');
+            return;
+          }
+          renderAuthGate('login');
+          showToast(`Đặt lại mật khẩu thành công cho tài khoản "${res.username}"!`);
+          return;
+        }
+
         const res = await Sec.resetOwnerPasswordWithRecovery({
           username: gate.querySelector('#f-fg-user').value,
           recoveryCode: gate.querySelector('#f-fg-code').value,
-          newPassword: gate.querySelector('#f-fg-pass').value,
+          newPassword,
         });
         if (!res.ok) {
-          const errEl = gate.querySelector('#auth-err');
           errEl.textContent = res.error;
           errEl.classList.remove('hidden');
           return;
