@@ -1665,6 +1665,9 @@
                 })
                 .join('')
         }
+        <button type="button" class="picker-option" data-quick-add-cust="${esc(String(query || '').trim())}" style="border-top:1px dashed var(--border);background:#f3fbf7;color:var(--primary)">
+          <div><strong>+ Thêm khách hàng mới${String(query || '').trim() ? ` "${esc(String(query || '').trim())}"` : ''}</strong><div class="text-small text-muted">Lưu nhanh vào danh sách khách &amp; chọn ngay vào hóa đơn</div></div>
+        </button>
       `;
     };
 
@@ -1738,7 +1741,10 @@
           <div class="card-body">
             <div class="form-grid" style="grid-template-columns:1fr; gap:10px">
               <div class="form-group">
-                <label class="form-label">Khách hàng <span class="text-muted" style="font-weight:400">(tìm tên hoặc SĐT)</span></label>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <label class="form-label">Khách hàng <span class="text-muted" style="font-weight:400">(tìm tên hoặc SĐT)</span></label>
+                  <button type="button" class="btn btn-secondary btn-xs" id="pos-quick-add-cust" style="height:24px;font-size:11.5px;color:var(--primary)">+ Khách mới</button>
+                </div>
                 <div class="customer-picker" id="pos-cust-picker">
                   <div style="display:flex;gap:6px">
                     <input class="input" id="pos-cust-input" style="flex:1" autocomplete="off" placeholder="Tìm tên hoặc SĐT khách hàng..." value="${esc(selectedCust ? `${selectedCust.name} — ${selectedCust.phone}` : '')}" />
@@ -2070,6 +2076,33 @@
     const custInput = el.querySelector('#pos-cust-input');
     const custDropdown = el.querySelector('#pos-cust-dropdown');
 
+    const openQuickAddFromPOS = (rawQuery = '') => {
+      const q = String(rawQuery || '').trim();
+      const digits = q.replace(/\D/g, '');
+      const isPhoneLike = digits.length >= 6 && digits.length >= q.replace(/\s+/g, '').length - 1;
+      openCustomerModal(null, {
+        prefillName: isPhoneLike ? '' : q,
+        prefillPhone: isPhoneLike ? q : '',
+        onCreated: (newCust) => {
+          ui.posCustomerId = newCust.id;
+          ui.posCustQuery = '';
+          ui.posCustOpen = false;
+          ui.posUsedCardMap = {};
+          ui.posApplyCardDiscount = true;
+          ui.posCommissionBaseMode = 'subtotal';
+          syncUIToDraft();
+        },
+      });
+    };
+
+    const quickAddCustBtn = el.querySelector('#pos-quick-add-cust');
+    if (quickAddCustBtn) {
+      quickAddCustBtn.addEventListener('click', () => {
+        const curVal = custInput && (!selectedCust || custInput.value !== `${selectedCust.name} — ${selectedCust.phone}`) ? custInput.value : '';
+        openQuickAddFromPOS(curVal);
+      });
+    }
+
     const bindDropdownPick = () => {
       if (!custDropdown) return;
       custDropdown.querySelectorAll('[data-pick-cust]').forEach((b) =>
@@ -2085,6 +2118,13 @@
           if (!c && ui.posPayment === 'card_balance') ui.posPayment = 'transfer';
           syncUIToDraft();
           renderPOS(el);
+        })
+      );
+      custDropdown.querySelectorAll('[data-quick-add-cust]').forEach((b) =>
+        b.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          custDropdown.classList.add('hidden');
+          openQuickAddFromPOS(b.dataset.quickAddCust || '');
         })
       );
     };
@@ -3071,19 +3111,21 @@
     });
   }
 
-  function openCustomerModal(cuId = null) {
+  function openCustomerModal(cuId = null, opts = null) {
     const existing = cuId ? getCustomerById(cuId) : null;
+    const prefillName = !existing && opts?.prefillName ? opts.prefillName : '';
+    const prefillPhone = !existing && opts?.prefillPhone ? opts.prefillPhone : '';
     openModal({
       title: existing ? 'Sửa thông tin khách hàng' : 'Thêm khách hàng mới',
       bodyHTML: `
         <div class="form-grid">
           <div class="form-group">
             <label class="form-label">Họ tên *</label>
-            <input class="input" id="f-cu-name" value="${esc(existing?.name || '')}" placeholder="Nguyễn Thị A" />
+            <input class="input" id="f-cu-name" value="${esc(existing?.name || prefillName)}" placeholder="Nguyễn Thị A" />
           </div>
           <div class="form-group">
             <label class="form-label">Số điện thoại *</label>
-            <input class="input" id="f-cu-phone" value="${esc(existing?.phone || '')}" placeholder="0901 234 567" />
+            <input class="input" id="f-cu-phone" value="${esc(existing?.phone || prefillPhone)}" placeholder="0901 234 567" />
           </div>
           <div class="form-group">
             <label class="form-label">Giới tính</label>
@@ -3148,8 +3190,16 @@
             Object.assign(existing, { name, phone, gender, notes, cardDiscount, cardBalance, customerRating, customerTags });
             showToast('Đã cập nhật khách hàng');
           } else {
-            state.customers.unshift({ id: uid('cu'), name, phone, gender, notes, cardDiscount, cardBalance, customerRating, customerTags, serviceCards: [], totalSpent: 0, visits: 0, lastVisit: '' });
-            showToast('Đã thêm khách hàng mới');
+            const normPhone = phone.replace(/\s+/g, '');
+            const dup = state.customers.find((c) => (c.phone || '').replace(/\s+/g, '') === normPhone);
+            if (dup) {
+              showToast(`Số điện thoại "${phone}" đã thuộc về khách "${dup.name}"`, 'error');
+              return;
+            }
+            const newCust = { id: uid('cu'), name, phone, gender, notes, cardDiscount, cardBalance, customerRating, customerTags, serviceCards: [], totalSpent: 0, visits: 0, lastVisit: '' };
+            state.customers.unshift(newCust);
+            if (typeof opts?.onCreated === 'function') opts.onCreated(newCust);
+            showToast(`Đã thêm khách hàng "${name}"${opts?.onCreated ? ' và chọn vào hóa đơn' : ''}`);
           }
           saveState();
           closeModal();
