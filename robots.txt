@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /superadmin.html
+Disallow: /api/
+
+Sitemap: https://zerasalon.ap.vn/sitemap.xml
