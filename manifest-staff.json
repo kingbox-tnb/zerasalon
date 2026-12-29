@@ -1,29 +1,30 @@
 {
   "id": "/nhanvien.html",
-  "name": "ZeraSalon Nhân Viên — Lương & Hoa Hồng",
-  "short_name": "Zera Thợ",
+  "name": "ZeraSalon Nhân Viên",
+  "short_name": "ZeraSalon NV",
   "description": "Ứng dụng xem hoa hồng hàng ngày, bảng lương tháng và lịch hẹn dành riêng cho nhân viên Salon.",
   "lang": "vi",
-  "start_url": "/nhanvien.html",
-  "scope": "/",
+  "start_url": "/nhanvien.html?source=pwa",
+  "scope": "/nhanvien.html",
   "display": "standalone",
-  "background_color": "#10261d",
-  "theme_color": "#1b7f56",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#0e241b",
+  "theme_color": "#103224",
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "/icon-staff-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/icon-staff-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/logo.svg",
+      "src": "/logo-staff.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

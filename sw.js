@@ -1,5 +1,5 @@
 // ZeraSalon Service Worker — Siêu nhẹ, tối ưu cho máy tính & điện thoại cấu hình yếu
-const CACHE_NAME = 'zerasalon-pwa-v4';
+const CACHE_NAME = 'zerasalon-pwa-v5';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -7,9 +7,13 @@ const CORE_ASSETS = [
   '/nhanvien.html',
   '/styles.css',
   '/logo.svg',
+  '/logo-staff.svg',
   '/icon-192.png',
   '/icon-512.png',
   '/apple-touch-icon.png',
+  '/icon-staff-192.png',
+  '/icon-staff-512.png',
+  '/apple-touch-icon-staff.png',
   '/manifest.json',
   '/manifest-staff.json',
   '/data.js',
