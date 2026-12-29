@@ -3,7 +3,10 @@
   'use strict';
 
   const REGISTRY_KEY = 'zerasalon_tenants_registry_v1';
-  const SESSION_KEY = 'zerasalon_active_session_v1';
+  const SESSION_KEY =
+    typeof location !== 'undefined' && location.pathname.includes('nhanvien')
+      ? 'zerasalon_staff_session_v1'
+      : 'zerasalon_manager_session_v1';
   const LEGACY_KEY = 'lumisalon_vn_state_v1';
   const LOCKOUT_KEY = 'zerasalon_login_lockout_v1';
 

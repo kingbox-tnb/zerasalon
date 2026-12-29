@@ -255,7 +255,10 @@
         return;
       }
       if (!Sec.isStaffPortalRole(res.user.role)) {
-        window.location.href = 'quanly.html';
+        Sec.logout();
+        const err = gate.querySelector('#sl-err');
+        err.textContent = 'Ứng dụng Nhân viên chỉ dành cho tài khoản Thợ chính / Thợ phụ. Chủ Salon và Thu ngân vui lòng sử dụng ứng dụng ZeraSalon Quản Lý.';
+        err.classList.remove('hidden');
         return;
       }
       await syncFromCloudAndRender();
@@ -282,7 +285,7 @@
       root.innerHTML = `
         <header class="staff-header">
           <div class="staff-header-left">
-            <div class="brand-mark" style="width:36px;height:36px"><img src="logo.svg" alt="ZeraSalon" class="brand-logo" /></div>
+            <div class="brand-mark" style="width:36px;height:36px"><img src="logo-staff.svg" alt="ZeraSalon NV" class="brand-logo" /></div>
             <div><div class="fw-600">${esc(ctx.tenant.salonName)}</div><div class="text-small" style="color:#a9d4bf">${esc(ctx.user.displayName)}</div></div>
           </div>
           <div style="display:flex;gap:6px;align-items:center">
@@ -773,7 +776,7 @@
   // Đồng bộ tự động theo thời gian thực ngay khi Chủ Salon / Thu ngân cập nhật bill, chấm công hay trả lương
   window.addEventListener('storage', (e) => {
     if (!e.key) return;
-    if (e.key.startsWith('zerasalon_tenant_') || e.key.startsWith('zerasalon_tenants_registry') || e.key.startsWith('zerasalon_active_session')) {
+    if (e.key.startsWith('zerasalon_tenant_') || e.key.startsWith('zerasalon_tenants_registry') || e.key.startsWith('zerasalon_staff_session')) {
       const ctx = Sec.getCurrentContext();
       if (!ctx || !Sec.isStaffPortalRole(ctx.user.role)) {
         renderStaffLogin();

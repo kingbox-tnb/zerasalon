@@ -2,10 +2,10 @@
   "id": "/quanly.html",
   "name": "ZeraSalon — Quản Lý Salon Tóc & Spa",
   "short_name": "ZeraSalon",
-  "description": "Phần mềm quản lý lịch hẹn, thu ngân POS, thẻ buổi, bảng lương và nhân viên cho Salon & Spa.",
+  "description": "Phần mềm quản lý lịch hẹn, thu ngân POS, thẻ buổi, bảng lương và nhân viên cho Chủ Salon & Thu ngân.",
   "lang": "vi",
   "start_url": "/quanly.html?source=pwa",
-  "scope": "/",
+  "scope": "/quanly.html",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "background_color": "#10261d",
@@ -28,20 +28,6 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
-    }
-  ],
-  "shortcuts": [
-    {
-      "name": "Thu ngân & Quản lý",
-      "short_name": "Quản lý",
-      "url": "/quanly.html",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
-    },
-    {
-      "name": "App Nhân viên",
-      "short_name": "Nhân viên",
-      "url": "/nhanvien.html",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

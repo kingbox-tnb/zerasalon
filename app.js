@@ -5353,7 +5353,10 @@
           return;
         }
         if (Sec.isStaffPortalRole(res.user.role)) {
-          window.location.href = 'nhanvien.html';
+          Sec.logout();
+          const errEl = gate.querySelector('#auth-err');
+          errEl.textContent = 'Ứng dụng Quản lý chỉ dành cho Chủ Salon và Thu ngân. Nhân viên vui lòng đăng nhập trên ứng dụng ZeraSalon Nhân Viên.';
+          errEl.classList.remove('hidden');
           return;
         }
         bootTenantWorkspace();
@@ -5938,12 +5941,13 @@
       syncDraftToUI(activeDraft);
       updateBadges();
       renderCurrentView();
-    } else if (e.key.startsWith('zerasalon_active_session') || e.key.startsWith('zerasalon_tenants_registry')) {
+    } else if (e.key.startsWith('zerasalon_manager_session') || e.key.startsWith('zerasalon_tenants_registry')) {
       const ctx = Sec ? Sec.getCurrentContext() : null;
       if (!ctx || ctx.sess.locked) {
         renderAuthGate();
       } else if (Sec && Sec.isStaffPortalRole(ctx.user.role)) {
-        window.location.href = 'nhanvien.html';
+        Sec.logout();
+        renderAuthGate('login');
       } else {
         renderUserSessionBox();
       }
@@ -5978,7 +5982,8 @@
         return;
       }
       if (Sec.isStaffPortalRole(ctx.user.role)) {
-        window.location.href = 'nhanvien.html';
+        Sec.logout();
+        renderAuthGate('login');
         return;
       }
       if (ctx.sess.locked) {
