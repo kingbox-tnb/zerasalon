@@ -756,7 +756,69 @@
     renderStaffPortal();
   }
 
+  function isMobileDevice() {
+    const ua = navigator.userAgent || '';
+    const isPhoneOrTablet = /Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Mobile/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return isPhoneOrTablet || window.innerWidth <= 820;
+  }
+
+  function renderDesktopOnlyBlock() {
+    const root = document.getElementById('staff-app-root');
+    const gate = document.getElementById('staff-auth-gate');
+    gate.classList.add('hidden');
+    gate.innerHTML = '';
+    const staffUrl = `${location.origin}/nhanvien.html`;
+    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(staffUrl)}`;
+
+    root.innerHTML = `
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at top,#1d7c54 0%,#0e241b 68%)">
+        <div style="background:#fff;border-radius:22px;max-width:460px;width:100%;padding:32px 28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.32)">
+          <div style="display:inline-flex;align-items:center;gap:10px;margin-bottom:14px">
+            <img src="icon-192.png" alt="ZeraSalon" style="width:46px;height:46px;border-radius:12px" />
+            <div style="text-align:left">
+              <div style="font-weight:800;font-size:18px;color:#10261d">ZeraSalon Nhân Viên</div>
+              <div style="font-size:12px;font-weight:700;color:#1b7f56">CHỈ DÀNH CHO ĐIỆN THOẠI iOS &amp; ANDROID</div>
+            </div>
+          </div>
+
+          <p style="font-size:14px;color:#52685d;line-height:1.6;margin:0 0 18px">
+            Ứng dụng xem lương &amp; hoa hồng nhân viên được thiết kế riêng cho điện thoại cá nhân. Vui lòng dùng <strong>iPhone hoặc Android</strong> quét mã QR bên dưới để mở và cài đặt App:
+          </p>
+
+          <div style="background:#f4f9f6;border:2px dashed #1b7f56;border-radius:16px;padding:18px;display:inline-block;margin-bottom:16px">
+            <img src="${qrSrc}" alt="Mã QR App Nhân Viên ZeraSalon" style="width:210px;height:210px;display:block;border-radius:10px" />
+          </div>
+
+          <div style="font-size:12.5px;color:#52685d;margin-bottom:18px">
+            Đường dẫn trên điện thoại: <code style="color:#1b7f56;font-weight:700">${esc(staffUrl)}</code>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <button type="button" class="btn btn-primary btn-full" id="btn-copy-staff-link" style="height:44px">Sao chép link gửi Zalo cho nhân viên</button>
+            <a href="quanly.html" class="btn btn-secondary btn-full" style="height:42px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center">← Mở Trang Quản Lý Salon (Máy tính)</a>
+          </div>
+        </div>
+      </div>
+    `;
+    const copyBtn = root.querySelector('#btn-copy-staff-link');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(staffUrl);
+          showToast('Đã sao chép link App Nhân viên để gửi cho thợ!');
+        } catch (_) {
+          prompt('Sao chép đường dẫn App Nhân viên:', staffUrl);
+        }
+      });
+    }
+  }
+
   async function init() {
+    if (!isMobileDevice()) {
+      renderDesktopOnlyBlock();
+      return;
+    }
     await Sec.ensureDefaultTenant();
     const ctx = Sec.getCurrentContext();
     if (!ctx || !Sec.isStaffPortalRole(ctx.user.role)) {
